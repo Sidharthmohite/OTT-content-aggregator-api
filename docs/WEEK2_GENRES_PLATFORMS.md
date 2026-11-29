@@ -26,6 +26,7 @@ Both /genres/ and /platforms/ support:
 - Deleting a genre/platform removes its title links and preserves titles.
 - OpenAPI declares not-found and duplicate responses.
 - These endpoints currently require no authentication.
+- Title associations are model-level only. The title API has no genre_ids or platform_ids fields or attach endpoint.
 
 ## Acceptance checklist
 
@@ -35,7 +36,7 @@ Both /genres/ and /platforms/ support:
 | Reject invalid changes | Blank or null names return 422, duplicate names return 409, and stored data is preserved | [Validation and duplicate tests](../tests/test_genres_platforms_crud.py#L102) |
 | Preserve omitted fields and clear optional values | PATCH keeps omitted values and accepts null for descriptions and platform URLs | [CRUD workflow](../tests/test_genres_platforms_crud.py#L49) and [platform URL tests](../tests/test_genres_platforms_crud.py#L152) |
 | Maintain title associations | Invalid foreign keys are rejected. Deleting a linked genre or platform removes the link and preserves the title | [Relationship tests](../tests/test_genres_platforms_crud.py#L182) |
-| Publish errors in OpenAPI | Item operations declare the applicable 404 and 409 responses | [OpenAPI tests](../tests/test_genres_platforms_crud.py#L260) and the [API reference](API_ENDPOINTS.md#genres-and-ott-platforms-owner-m5) |
+| Publish errors in OpenAPI | Item operations declare the applicable 404 and 409 responses | [OpenAPI tests](../tests/test_genres_platforms_crud.py#L260) and the [API reference](API_ENDPOINTS.md#genres-and-ott-platforms-owner-m2) |
 
 ## Reproduce the automated checks
 
@@ -98,8 +99,22 @@ deleted successfully. The temporary server stopped automatically.
 
 The earlier six create/duplicate/list checks also passed on port 8010.
 Live evidence is recorded from terminal output; screenshots are not included.
-Relationship and foreign-key verification above was performed in SQLite,
-not independently repeated against live PostgreSQL.
+
+### Live PostgreSQL relationship verification
+
+Six existing relationship cases were run against PostgreSQL 18.7 on code
+based on `89741ad`. The cases used an isolated schema built from the Alembic
+chain through `1fdd48ea065c`. The delete requests ran through FastAPI TestClient
+against the live database.
+
+| Check | Genre | Platform |
+| --- | --- | --- |
+| Insert association with a missing title ID | Rejected | Rejected |
+| Insert association with a missing related ID | Rejected | Rejected |
+| Delete a linked record via the API | 200, link removed, title preserved | 200, link removed, title preserved |
+
+All six checks passed. The transaction was rolled back and the temporary
+schema was confirmed absent afterward.
 
 ## Remaining maintenance
 

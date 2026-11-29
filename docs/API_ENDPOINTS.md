@@ -25,7 +25,7 @@ The titles router is defined in `src/api/titles.py` and registered in `src/main.
 
 The collection path is `/titles/`. Item paths use `/titles/{title_id}`.
 
-Title routes currently allow requests without an authentication token. Search, filtering, and API operations for linking genres and platforms remain pending.
+Title routes currently allow requests without an authentication token. Search and filtering remain pending. Genre and platform associations are model-level only. The title API has no fields or endpoints for attaching them.
 
 ### Title creation fields
 
@@ -224,7 +224,7 @@ Example successful response:
 
 PATCH `/auth/me` updates supported profile fields for the authenticated account.
 
-## Genres and OTT Platforms, owner M5
+## Genres and OTT Platforms, owner M2
 
 Both collections use trailing slashes. Item paths use an integer ID.
 
