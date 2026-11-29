@@ -186,5 +186,23 @@ class TestWebSeriesAPI(unittest.TestCase):
         self.assertEqual(response.status_code, 409)
 
 
+    def test_duplicate_check_treats_title_wildcards_as_literal(self):
+        original = self.create_web_series("Action", 2026, "English")
+        self.assertEqual(original.status_code, 201)
+
+        distinct = self.create_web_series("Act%", 2026, "English")
+        self.assertEqual(distinct.status_code, 201)
+
+        item_id = distinct.json()["id"]
+        updated = self.client.patch(
+            f"/web-series/{item_id}", json={"title": "Act_on"}
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()["title"], "Act_on")
+
+        duplicate = self.create_web_series("ACT_ON", 2026, "ENGLISH")
+        self.assertEqual(duplicate.status_code, 409)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,5 @@
-﻿from sqlalchemy.orm import Session
+﻿from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 from src.models.web_series import WebSeries
 from src.schemas.web_series import WebSeriesCreate, WebSeriesUpdate
@@ -22,9 +23,9 @@ def is_duplicate_web_series(
     exclude_id: int = None
 ):
     query = db.query(WebSeries).filter(
-        WebSeries.title.ilike(title.strip()),
+        func.lower(WebSeries.title) == func.lower(title.strip()),
         WebSeries.release_year == release_year,
-        WebSeries.language.ilike(language.strip())
+        func.lower(WebSeries.language) == func.lower(language.strip())
     )
 
     if exclude_id is not None:

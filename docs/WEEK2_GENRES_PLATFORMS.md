@@ -119,3 +119,19 @@ schema was confirmed absent afterward.
 ## Remaining maintenance
 
 The fresh virtual environment reported one Starlette TestClient deprecation warning. All 416 tests passed.
+
+## Post-merge integration verification
+
+The Movie and Web Series migration landed on `main` in `c3f51c1`.
+On an isolated PostgreSQL schema, `alembic upgrade head` passed,
+`alembic current` reported `d04e7f16fe37 (head)`, and `alembic check`
+reported no new upgrade operations. The temporary schema was rolled back.
+
+The Movie and Web Series duplicate checks now compare normalized titles
+and languages for equality. Percent and underscore characters are treated
+literally. Regression tests cover creation and updates, including
+case-insensitive rejection of an actual duplicate. The full SQLite regression
+suite passed 418 tests with one Starlette TestClient deprecation warning.
+
+Genre and platform names remain case-sensitive. The capitalization policy
+can be revisited independently of this verification.

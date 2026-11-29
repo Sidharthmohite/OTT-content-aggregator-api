@@ -1,4 +1,5 @@
-﻿from sqlalchemy.orm import Session
+﻿from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 from src.models.movie import Movie
 from src.schemas.movie import MovieCreate, MovieUpdate
@@ -20,9 +21,9 @@ def is_duplicate_movie(
     exclude_id: int = None
 ):
     query = db.query(Movie).filter(
-        Movie.title.ilike(title.strip()),
+        func.lower(Movie.title) == func.lower(title.strip()),
         Movie.release_year == release_year,
-        Movie.language.ilike(language.strip())
+        func.lower(Movie.language) == func.lower(language.strip())
     )
 
     if exclude_id is not None:
