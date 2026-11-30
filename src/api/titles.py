@@ -1,104 +1,123 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.exceptions import RequestValidationError
-from pydantic import ValidationError
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from src.core.database import get_db
-from src.schemas.title import TitleCreate, TitleResponse, TitleUpdate
-from src.services import catalog_service
+from src.models.title import Title
+from src.schemas.title import TitleCreate, TitleUpdate
 
 
-router = APIRouter(
-    prefix="/titles",
-    tags=["Titles"],
-)
+class DuplicateTitleError(Exception):
+    pass
 
 
-@router.get("/", response_model=list[TitleResponse])
-def read_titles(db: Session = Depends(get_db)):
-    return catalog_service.get_titles(db)
-
-
-@router.get(
-    "/{title_id}",
-    response_model=TitleResponse,
-    responses={
-        404: {"description": "Title not found"},
-    },
-)
-def read_title(
-    title_id: int,
-    db: Session = Depends(get_db),
-):
-    title = catalog_service.get_title(db, title_id)
-
-    if title is None:
-        raise HTTPException(status_code=404, detail="Title not found")
-
-    return title
-
-
-@router.post(
-    "/",
-    response_model=TitleResponse,
-    status_code=status.HTTP_201_CREATED,
-    responses={
-        409: {"description": "Duplicate title identity"},
-    },
-)
-def create_title(
-    title_data: TitleCreate,
-    db: Session = Depends(get_db),
-):
+def commit_title(db: Session):
     try:
-        return catalog_service.create_title(db, title_data)
-    except catalog_service.DuplicateTitleError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+
+        constraint_name = getattr(
+            getattr(exc.orig, "diag", None),
+            "constraint_name",
+            None,
+        )
+        sqlite_duplicate = (
+            "UNIQUE constraint failed: titles.title, "
+            "titles.content_type, titles.release_year, titles.language"
+        )
+
+        if (
+            constraint_name == "uq_titles_identity"
+            or sqlite_duplicate in str(exc.orig)
+        ):
+            raise DuplicateTitleError(
+                "A title with the same name, content type, "
+                "release year, and language already exists."
+            ) from exc
+
+        raise
 
 
-@router.patch(
-    "/{title_id}",
-    response_model=TitleResponse,
-    responses={
-        404: {"description": "Title not found"},
-        409: {"description": "Duplicate title identity"},
-    },
-)
+def get_titles(
+    db: Session,
+    q: str | None = None,
+    year: int | None = None,
+    language: str | None = None,
+    content_type: str | None = None,
+    skip: int = 0,
+    limit: int = 20,
+):
+    query = db.query(Title)
+
+    if q:
+        # % ani _ he LIKE che special characters aahet, mhanun escape karto
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.filter(Title.title.ilike(f"%{escaped}%", escape="\\"))
+
+    if year is not None:
+        query = query.filter(Title.release_year == year)
+
+    if language:
+        query = query.filter(func.lower(Title.language) == language.strip().lower())
+
+    if content_type:
+        query = query.filter(Title.content_type == content_type)
+
+    return query.order_by(Title.id).offset(skip).limit(limit).all()
+
+
+def get_title(db: Session, title_id: int):
+    return db.query(Title).filter(Title.id == title_id).first()
+
+
+def create_title(db: Session, title_data: TitleCreate):
+    new_title = Title(**title_data.model_dump())
+
+    db.add(new_title)
+    commit_title(db)
+    db.refresh(new_title)
+
+    return new_title
+
+
 def update_title(
+    db: Session,
     title_id: int,
     title_data: TitleUpdate,
-    db: Session = Depends(get_db),
 ):
-    try:
-        title = catalog_service.update_title(db, title_id, title_data)
-    except catalog_service.DuplicateTitleError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValidationError as exc:
-        errors = [
-            {**error, "loc": ("body", *error["loc"])}
-            for error in exc.errors()
-        ]
-        raise RequestValidationError(errors) from exc
+    title = get_title(db, title_id)
 
     if title is None:
-        raise HTTPException(status_code=404, detail="Title not found")
+        return None
+
+    changes = title_data.model_dump(exclude_unset=True)
+
+    current_data = {
+        field: getattr(title, field)
+        for field in TitleCreate.model_fields
+    }
+
+    validated = TitleCreate.model_validate({
+        **current_data,
+        **changes,
+    })
+
+    for field in changes:
+        setattr(title, field, getattr(validated, field))
+
+    commit_title(db)
+    db.refresh(title)
 
     return title
 
 
-@router.delete(
-    "/{title_id}",
-    responses={
-        404: {"description": "Title not found"},
-    },
-)
-def delete_title(
-    title_id: int,
-    db: Session = Depends(get_db),
-):
-    deleted = catalog_service.delete_title(db, title_id)
+def delete_title(db: Session, title_id: int):
+    title = get_title(db, title_id)
 
-    if not deleted:
-        raise HTTPException(status_code=404, detail="Title not found")
+    if title is None:
+        return False
 
-    return {"message": "Title deleted successfully"}
+    db.delete(title)
+    db.commit()
+
+    return True

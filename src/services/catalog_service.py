@@ -1,11 +1,69 @@
-from sqlalchemy.orm import Session
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from src.models.title import Title
 from src.schemas.title import TitleCreate, TitleUpdate
 
 
-def get_titles(db: Session):
-    return db.query(Title).all()
+class DuplicateTitleError(Exception):
+    pass
+
+
+def commit_title(db: Session):
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+
+        constraint_name = getattr(
+            getattr(exc.orig, "diag", None),
+            "constraint_name",
+            None,
+        )
+        sqlite_duplicate = (
+            "UNIQUE constraint failed: titles.title, "
+            "titles.content_type, titles.release_year, titles.language"
+        )
+
+        if (
+            constraint_name == "uq_titles_identity"
+            or sqlite_duplicate in str(exc.orig)
+        ):
+            raise DuplicateTitleError(
+                "A title with the same name, content type, "
+                "release year, and language already exists."
+            ) from exc
+
+        raise
+
+
+def get_titles(
+    db: Session,
+    q: str | None = None,
+    year: int | None = None,
+    language: str | None = None,
+    content_type: str | None = None,
+    skip: int = 0,
+    limit: int = 20,
+):
+    query = db.query(Title)
+
+    if q:
+        # % ani _ he LIKE che special characters aahet, mhanun escape karto
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.filter(Title.title.ilike(f"%{escaped}%", escape="\\"))
+
+    if year is not None:
+        query = query.filter(Title.release_year == year)
+
+    if language:
+        query = query.filter(func.lower(Title.language) == language.strip().lower())
+
+    if content_type:
+        query = query.filter(Title.content_type == content_type)
+
+    return query.order_by(Title.id).offset(skip).limit(limit).all()
 
 
 def get_title(db: Session, title_id: int):
@@ -63,33 +121,3 @@ def delete_title(db: Session, title_id: int):
     db.commit()
 
     return True
-class DuplicateTitleError(Exception):
-    pass
-
-
-def commit_title(db: Session):
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-
-        constraint_name = getattr(
-            getattr(exc.orig, "diag", None),
-            "constraint_name",
-            None,
-        )
-        sqlite_duplicate = (
-            "UNIQUE constraint failed: titles.title, "
-            "titles.content_type, titles.release_year, titles.language"
-        )
-
-        if (
-            constraint_name == "uq_titles_identity"
-            or sqlite_duplicate in str(exc.orig)
-        ):
-            raise DuplicateTitleError(
-                "A title with the same name, content type, "
-                "release year, and language already exists."
-            ) from exc
-
-        raise
