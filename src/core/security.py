@@ -147,3 +147,39 @@ def get_current_user_id(token: str = Depends(oauth2_scheme)) -> int:
         raise credentials_exception
 
     return user_id
+
+
+def get_current_user(
+    user_id: int = Depends(get_current_user_id),
+):
+    """Load the authenticated user from the database.
+
+    Rejects tokens whose user no longer exists or is inactive.
+    """
+    from src.core.database import SessionLocal
+    from src.models.user import User
+
+    db = SessionLocal()
+    try:
+        user = db.get(User, user_id)
+        if user is None or not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Could not validate credentials.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        # Detach plain values so the session can close safely
+        db.expunge(user)
+        return user
+    finally:
+        db.close()
+
+
+def require_superuser(user=Depends(get_current_user)):
+    """Allow only superusers."""
+    if not getattr(user, "is_superuser", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Superuser privileges required.",
+        )
+    return user
