@@ -6,7 +6,10 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.core.database import Base, get_db
+from src.core.security import create_access_token
 from src.main import app
+from src.models.user import User
+from tests.auth_test_helpers import authenticated_test_client
 
 
 class TestWebSeriesAPI(unittest.TestCase):
@@ -34,10 +37,11 @@ class TestWebSeriesAPI(unittest.TestCase):
                 db.close()
 
         app.dependency_overrides[get_db] = override_get_db
-        self.client = TestClient(app)
+        self.client = self.enterContext(
+            authenticated_test_client(app, self.TestSessionLocal)
+        )
 
     def tearDown(self):
-        self.client.close()
         app.dependency_overrides.pop(get_db, None)
         Base.metadata.drop_all(bind=self.engine)
         self.engine.dispose()
@@ -202,6 +206,74 @@ class TestWebSeriesAPI(unittest.TestCase):
 
         duplicate = self.create_web_series("ACT_ON", 2026, "ENGLISH")
         self.assertEqual(duplicate.status_code, 409)
+
+
+    def test_anonymous_reads_are_public(self):
+        created = self.create_web_series()
+        self.assertEqual(created.status_code, 201)
+        series_id = created.json()["id"]
+
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/web-series/").status_code, 200)
+            self.assertEqual(
+                client.get(f"/web-series/{series_id}").status_code, 200
+            )
+
+    def test_anonymous_writes_return_401(self):
+        created = self.create_web_series()
+        self.assertEqual(created.status_code, 201)
+        series_url = f"/web-series/{created.json()['id']}"
+
+        with TestClient(app) as client:
+            response = client.post(
+                "/web-series/",
+                json={
+                    "title": "Another Series",
+                    "release_year": 2020,
+                    "language": "English",
+                    "number_of_seasons": 1,
+                },
+            )
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(
+                client.patch(series_url, json={"title": "New Title"}).status_code,
+                401,
+            )
+            self.assertEqual(client.delete(series_url).status_code, 401)
+
+        self.assertEqual(self.client.get(series_url).json()["title"], "Dark")
+
+    def test_regular_user_can_write_but_cannot_delete(self):
+        with self.TestSessionLocal() as db:
+            user = User(
+                email="series-regular@example.com",
+                username="series_regular",
+                hashed_password="unused-in-these-tests",
+                is_active=True,
+                is_superuser=False,
+            )
+            db.add(user)
+            db.commit()
+            token = create_access_token({"sub": str(user.id)})
+
+        with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as client:
+            created = client.post(
+                "/web-series/",
+                json={
+                    "title": "Regular User Series",
+                    "release_year": 2020,
+                    "language": "English",
+                    "number_of_seasons": 1,
+                },
+            )
+            self.assertEqual(created.status_code, 201)
+            series_url = f"/web-series/{created.json()['id']}"
+
+            updated = client.patch(series_url, json={"number_of_seasons": 2})
+            self.assertEqual(updated.status_code, 200)
+            self.assertEqual(updated.json()["number_of_seasons"], 2)
+            self.assertEqual(client.delete(series_url).status_code, 403)
+            self.assertEqual(client.get(series_url).status_code, 200)
 
 
 if __name__ == "__main__":
