@@ -2,45 +2,53 @@
 
 ## Implemented endpoints
 
-Both /genres/ and /platforms/ support:
+Both `/genres/` and `/platforms/` support the following operations. Item routes use the genre or platform ID.
 
-| Method | Path | Success | Errors |
-| --- | --- | --- | --- |
-| GET | Collection | 200 | |
-| POST | Collection | 201 | 409, 422 |
-| GET | /{id} | 200 | 404, 422 |
-| PATCH | /{id} | 200 | 404, 409, 422 |
-| DELETE | /{id} | 200 | 404, 422 |
+| Method | Path | Access | Success | Errors |
+| --- | --- | --- | --- | --- |
+| GET | Collection | Public | 200 | |
+| POST | Collection | Authenticated user | 201 | 401, 409, 422 |
+| GET | `/{id}` | Public | 200 | 404, 422 |
+| PATCH | `/{id}` | Authenticated user | 200 | 401, 404, 409, 422 |
+| DELETE | `/{id}` | Superuser | 200 | 401, 403, 404, 422 |
+| GET | `/{id}/titles` | Public | 200 | 404, 422 |
+
+Protected routes return `401` for missing or invalid credentials. Superuser-only operations return `403` when the authenticated user lacks that role.
 
 ## Behavior
 
-- Names are trimmed and must not be blank.
-- Explicit null names are rejected on PATCH.
-- Genre names allow up to 100 characters.
-- Platform names allow up to 150 characters.
-- Names use case-sensitive database uniqueness.
-- Optional platform URLs use HTTP/HTTPS and allow up to 500 characters.
-- PATCH preserves omitted fields.
-- Description and platform website URL can be cleared with null.
-- Duplicate updates return 409 and preserve the stored record.
-- Deleting a genre/platform removes its title links and preserves titles.
-- OpenAPI declares not-found and duplicate responses.
-- These endpoints currently require no authentication.
-- Title associations are model-level only. The title API has no genre_ids or platform_ids fields or attach endpoint.
+- Names are trimmed and must not be blank. Genre names allow up to 100 characters, and platform names allow up to 150.
+- Name uniqueness is case-sensitive.
+- Optional platform URLs must use HTTP or HTTPS and can contain up to 500 characters.
+- PATCH preserves omitted fields. Explicit null clears a description or platform URL. Explicit null for a name returns `422`.
+- Duplicate updates return `409` and preserve the stored record.
+- Deleting a genre or platform removes its title links and preserves the titles.
+- OpenAPI declares the applicable not-found and duplicate responses.
+
+### Title associations
+
+| Method | Endpoint | Access |
+| --- | --- | --- |
+| PUT | `/titles/{title_id}/genres/{genre_id}` | Authenticated user |
+| PUT | `/titles/{title_id}/platforms/{platform_id}` | Authenticated user |
+| DELETE | `/titles/{title_id}/genres/{genre_id}` | Superuser |
+| DELETE | `/titles/{title_id}/platforms/{platform_id}` | Superuser |
+
+See the [API reference](API_ENDPOINTS.md#genres-and-ott-platforms-owner-m2) for endpoint details.
 
 ## Acceptance checklist
 
 | Requirement | Expected result | Evidence |
 | --- | --- | --- |
-| Create, list, read, update, and delete | Both resources accept valid requests and return the status codes above | [CRUD workflow tests](../tests/test_genres_platforms_crud.py#L49) and the live PostgreSQL checks below |
-| Reject invalid changes | Blank or null names return 422, duplicate names return 409, and stored data is preserved | [Validation and duplicate tests](../tests/test_genres_platforms_crud.py#L102) |
-| Preserve omitted fields and clear optional values | PATCH keeps omitted values and accepts null for descriptions and platform URLs | [CRUD workflow](../tests/test_genres_platforms_crud.py#L49) and [platform URL tests](../tests/test_genres_platforms_crud.py#L152) |
-| Maintain title associations | Invalid foreign keys are rejected. Deleting a linked genre or platform removes the link and preserves the title | [Relationship tests](../tests/test_genres_platforms_crud.py#L182) |
-| Publish errors in OpenAPI | Item operations declare the applicable 404 and 409 responses | [OpenAPI tests](../tests/test_genres_platforms_crud.py#L260) and the [API reference](API_ENDPOINTS.md#genres-and-ott-platforms-owner-m2) |
+| Create, list, read, update, and delete | Both resources return the documented status codes when called with the required permissions | [Collection API tests](../tests/test_genres_platforms_api.py) and [CRUD tests](../tests/test_genres_platforms_crud.py) |
+| Reject invalid changes | Blank or null names return `422`, duplicate names return `409`, and stored data is preserved | [CRUD tests](../tests/test_genres_platforms_crud.py) |
+| Preserve omitted fields and clear optional values | PATCH preserves omitted values and accepts null for descriptions and platform URLs | [CRUD tests](../tests/test_genres_platforms_crud.py) |
+| Maintain title associations | Invalid foreign keys are rejected. Deleting a linked genre or platform removes its links and preserves the title | [Relationship tests](../tests/test_genres_platforms_crud.py) and the live PostgreSQL results below |
+| Publish errors in OpenAPI | Item operations declare the applicable `404` and `409` responses | [CRUD tests](../tests/test_genres_platforms_crud.py) and [API reference](API_ENDPOINTS.md#genres-and-ott-platforms-owner-m2) |
 
 ## Reproduce the automated checks
 
-From the repository root in a PowerShell session with the project virtual environment active:
+Run these commands from the repository root in PowerShell with the project virtual environment active.
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -52,86 +60,57 @@ python -m pytest tests/test_genres_platforms_api.py tests/test_genres_platforms_
 python -m pytest tests --import-mode=importlib -q -rx
 ```
 
-The environment variables are for the test shell. Use a separate PowerShell session for live PostgreSQL checks.
+These environment variables configure the SQLite test run. Use a separate PowerShell session for live PostgreSQL checks.
 
-## Final automated verification
+## Authorization regression verification
 
-Verified against `eacb21f` on 28 November 2026 using Python 3.14 on Windows, SQLite, and the commands above with third-party pytest plugin autoload disabled.
+The full SQLite suite passed **420 tests without warnings** on the `fix/auth-crud-regression` branch. The 16 Movie API tests include these authorization checks.
 
 | Check | Result |
 | --- | --- |
+| Create a movie without a token | HTTP `401` |
+| Delete a movie as a regular user | HTTP `403`, and the movie remains available |
+
+The CRUD test setup was updated to use authenticated requests where required. The test dependency was updated to `httpx2`, and the Starlette TestClient deprecation warning did not appear in the final run.
+
+## Earlier automated verification
+
+The Week 2 baseline on 28 November 2026 used Python 3.14 on Windows with SQLite and third-party pytest plugin autoload disabled.
+
+| Check on `eacb21f` | Result |
+| --- | --- |
 | Focused Genre, Platform, and relationship suites | 68 passed |
-| Full repository suite under `tests/` | 416 passed in a fresh virtual environment, with one Starlette TestClient deprecation warning |
-| Repository migration head from `python -m alembic heads` | `1fdd48ea065c` |
+| Full repository suite under `tests/` | 416 passed, with one Starlette TestClient deprecation warning |
+| Repository migration head | `1fdd48ea065c` |
 
-The focused tests are included in the full suite. The 416-test result is from a later revision than the 390-test M3 run. The [M1 verification](../tests/M1_TEST_RESULTS.md) records 26 tests for the movie and web-series API modules present in the verified revision. The historical M3 count and migration questions are tracked in the [M3 report](M3_INTEGRATION_REPORT.md).
+The 68 focused tests are included in the 416-test total. The original Week 2 baseline recorded 258 passing tests, including 27 initial Genre and Platform API checks and 35 additional CRUD and relationship checks. The relationship tests enabled SQLite foreign-key enforcement.
 
-### Earlier Week 2 evidence
-
-- Original Week 2 full-suite baseline: 258 passed, with one Starlette TestClient deprecation warning.
-- Initial genre/platform API suite: 27 passed.
-- Additional CRUD and relationship suite: 35 passed.
-- Tests use isolated SQLite databases.
-- Relationship tests enable SQLite foreign-key enforcement.
-- Tests verify persisted relationships, invalid foreign keys, association
-  cleanup, and title preservation after deleting a genre/platform.
+The [M1 verification](../tests/M1_TEST_RESULTS.md) records 26 tests for the Movie and Web Series API modules. See the [M3 integration report](M3_INTEGRATION_REPORT.md) for the earlier regression result and migration history.
 
 ## Recorded PostgreSQL verification
 
-- Revision at the time of the Week 2 run: `9e811ea57f63`. See the [M3 report](M3_INTEGRATION_REPORT.md) for the later migration revision.
-- Alembic check: No new upgrade operations detected.
-- No new migration was required.
+Live Genre and Platform CRUD checks ran on 23 November 2026 against local PostgreSQL using a temporary Uvicorn server on port 8011. The database was at `9e811ea57f63`, and Alembic reported no new upgrade operations for that checkout.
 
-Live HTTP verification completed on 23 November 2026 using a temporary
-Uvicorn server on port 8011 against the configured local PostgreSQL database.
+Both resources passed creation and retrieval, duplicate PATCH rejection with `409`, null and blank name rejection with `422`, record preservation after rejected updates, successful updates, and deletion followed by `404` on subsequent GET, PATCH, and DELETE requests. Platform URL updates and clearing with null also passed.
 
-For both genres and platforms, verification covered:
-- Creation and retrieval.
-- Duplicate PATCH rejection with 409.
-- Null and blank name rejection with 422.
-- Record preservation after rejected updates.
-- Successful PATCH and persisted retrieval.
-- Deletion and subsequent GET/PATCH/DELETE returning 404.
-
-Platform checks also verified website URL updates and clearing with null.
-All live CRUD checks passed, and all records created by this CRUD run were
-deleted successfully. The temporary server stopped automatically.
-
-The earlier six create/duplicate/list checks also passed on port 8010.
-Live evidence is recorded from terminal output; screenshots are not included.
+The earlier six create, duplicate, and list checks on port 8010 also passed. The temporary records were removed. The results were recorded from terminal output.
 
 ### Live PostgreSQL relationship verification
 
-Six existing relationship cases were run against PostgreSQL 18.7 on code
-based on `89741ad`. The cases used an isolated schema built from the Alembic
-chain through `1fdd48ea065c`. The delete requests ran through FastAPI TestClient
-against the live database.
+Six relationship checks ran against PostgreSQL 18.7 using code based on `89741ad`. The isolated test schema was built through Alembic revision `1fdd48ea065c`. The delete requests ran through FastAPI TestClient against PostgreSQL.
 
 | Check | Genre | Platform |
 | --- | --- | --- |
-| Insert association with a missing title ID | Rejected | Rejected |
-| Insert association with a missing related ID | Rejected | Rejected |
-| Delete a linked record via the API | 200, link removed, title preserved | 200, link removed, title preserved |
+| Insert an association with a nonexistent title ID | Rejected | Rejected |
+| Insert an association with a nonexistent related ID | Rejected | Rejected |
+| Delete a linked record through the API | HTTP `200`, link removed, title preserved | HTTP `200`, link removed, title preserved |
 
-All six checks passed. The transaction was rolled back and the temporary
-schema was confirmed absent afterward.
-
-## Remaining maintenance
-
-The fresh virtual environment reported one Starlette TestClient deprecation warning. All 416 tests passed.
+All six checks passed. The transaction was rolled back, and the temporary schema was confirmed absent afterward.
 
 ## Post-merge integration verification
 
-The Movie and Web Series migration landed on `main` in `c3f51c1`.
-On an isolated PostgreSQL schema, `alembic upgrade head` passed,
-`alembic current` reported `d04e7f16fe37 (head)`, and `alembic check`
-reported no new upgrade operations. The temporary schema was rolled back.
+The Movie and Web Series migration landed on `main` in `c3f51c1`. On an isolated PostgreSQL schema, `alembic upgrade head` passed, `alembic current` reported `d04e7f16fe37 (head)`, and `alembic check` reported no new upgrade operations. The temporary schema was rolled back.
 
-The Movie and Web Series duplicate checks now compare normalized titles
-and languages for equality. Percent and underscore characters are treated
-literally. Regression tests cover creation and updates, including
-case-insensitive rejection of an actual duplicate. The full SQLite regression
-suite passed 418 tests with one Starlette TestClient deprecation warning.
+The Movie and Web Series duplicate checks compare normalized titles and languages for equality. Percent (`%`) and underscore (`_`) characters are treated literally. Regression tests cover creation, updates, and case-insensitive rejection of actual duplicates. That run passed **418 SQLite tests** with one Starlette TestClient deprecation warning.
 
-Genre and platform names remain case-sensitive. The capitalization policy
-can be revisited independently of this verification.
+Genre and platform names remain case-sensitive.

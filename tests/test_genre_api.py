@@ -1,10 +1,22 @@
 from unittest.mock import MagicMock, patch
+import pytest
 from fastapi.testclient import TestClient
+from src.core.security import get_current_user
 
 from src.main import app
 from src.models.genre import Genre
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def mock_authenticated_user(monkeypatch):
+    # These unit tests mock the service and exercise route responses.
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_current_user,
+        lambda: MagicMock(is_superuser=True),
+    )
 
 
 @patch("src.api.genres.genre_service.get_genres")

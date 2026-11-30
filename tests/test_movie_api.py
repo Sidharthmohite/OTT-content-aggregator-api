@@ -1,4 +1,5 @@
 ﻿import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -6,42 +7,68 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.core.database import Base, get_db
+from src.core.security import create_access_token
 from src.main import app
-from src.models import Movie, WebSeries
+from src.models.user import User
 
 
 class TestMovieAPI(unittest.TestCase):
-
     def setUp(self):
         self.engine = create_engine(
             "sqlite://",
             connect_args={"check_same_thread": False},
-            poolclass=StaticPool
+            poolclass=StaticPool,
         )
-
+        self.addCleanup(self.engine.dispose)
         Base.metadata.create_all(bind=self.engine)
 
         self.TestSessionLocal = sessionmaker(
             autocommit=False,
             autoflush=False,
-            bind=self.engine
+            bind=self.engine,
         )
 
         def override_get_db():
-            db = self.TestSessionLocal()
-            try:
+            with self.TestSessionLocal() as db:
                 yield db
-            finally:
-                db.close()
 
+        previous_overrides = app.dependency_overrides.copy()
+
+        def restore_overrides():
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(previous_overrides)
+
+        self.addCleanup(restore_overrides)
         app.dependency_overrides[get_db] = override_get_db
-        self.client = TestClient(app)
 
-    def tearDown(self):
-        self.client.close()
-        app.dependency_overrides.pop(get_db, None)
-        Base.metadata.drop_all(bind=self.engine)
-        self.engine.dispose()
+        # Use the temporary database for authentication lookups too.
+        session_patch = patch(
+            "src.core.database.SessionLocal",
+            self.TestSessionLocal,
+        )
+        session_patch.start()
+        self.addCleanup(session_patch.stop)
+
+        # The existing CRUD tests include DELETE, which requires a superuser.
+        token = self.create_user_token("movie_test", is_superuser=True)
+        self.client = TestClient(
+            app,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.addCleanup(self.client.close)
+
+    def create_user_token(self, username, *, is_superuser):
+        with self.TestSessionLocal() as db:
+            user = User(
+                email=f"{username}@example.com",
+                username=username,
+                hashed_password="unused-in-these-tests",
+                is_active=True,
+                is_superuser=is_superuser,
+            )
+            db.add(user)
+            db.commit()
+            return create_access_token({"sub": str(user.id)})
 
     def create_movie(self, title="Inception", year=2010, language="English"):
         return self.client.post(
@@ -50,8 +77,8 @@ class TestMovieAPI(unittest.TestCase):
                 "title": title,
                 "release_year": year,
                 "language": language,
-                "duration_minutes": 148
-            }
+                "duration_minutes": 148,
+            },
         )
 
     def test_create_movie(self):
@@ -79,9 +106,8 @@ class TestMovieAPI(unittest.TestCase):
 
         response = self.client.patch(
             f"/movies/{movie_id}",
-            json={"title": "Inception Updated"}
+            json={"title": "Inception Updated"},
         )
-
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["title"], "Inception Updated")
 
@@ -105,16 +131,13 @@ class TestMovieAPI(unittest.TestCase):
             json={
                 "title": "",
                 "release_year": 2010,
-                "language": "English"
-            }
+                "language": "English",
+            },
         )
         self.assertEqual(response.status_code, 422)
 
     def test_missing_required_fields(self):
-        response = self.client.post(
-            "/movies/",
-            json={"title": "Inception"}
-        )
+        response = self.client.post("/movies/", json={"title": "Inception"})
         self.assertEqual(response.status_code, 422)
 
     def test_invalid_release_year(self):
@@ -123,8 +146,8 @@ class TestMovieAPI(unittest.TestCase):
             json={
                 "title": "Old Movie",
                 "release_year": 1800,
-                "language": "English"
-            }
+                "language": "English",
+            },
         )
         self.assertEqual(response.status_code, 422)
 
@@ -135,8 +158,8 @@ class TestMovieAPI(unittest.TestCase):
                 "title": "Invalid Movie",
                 "release_year": 2020,
                 "language": "English",
-                "duration_minutes": 0
-            }
+                "duration_minutes": 0,
+            },
         )
         self.assertEqual(response.status_code, 422)
 
@@ -150,8 +173,9 @@ class TestMovieAPI(unittest.TestCase):
 
     def test_duplicate_movie_update(self):
         first = self.create_movie("Interstellar", 2014)
+        self.assertEqual(first.status_code, 201)
         second = self.create_movie("The Matrix", 1999)
-
+        self.assertEqual(second.status_code, 201)
         movie_id = second.json()["id"]
 
         response = self.client.patch(
@@ -159,10 +183,9 @@ class TestMovieAPI(unittest.TestCase):
             json={
                 "title": "Interstellar",
                 "release_year": 2014,
-                "language": "English"
-            }
+                "language": "English",
+            },
         )
-
         self.assertEqual(response.status_code, 409)
 
     def test_duplicate_movie_case_insensitive(self):
@@ -170,7 +193,6 @@ class TestMovieAPI(unittest.TestCase):
 
         response = self.create_movie("INCEPTION", 2010, "ENGLISH")
         self.assertEqual(response.status_code, 409)
-
 
     def test_duplicate_check_treats_title_wildcards_as_literal(self):
         original = self.create_movie("Action", 2026, "English")
@@ -181,13 +203,41 @@ class TestMovieAPI(unittest.TestCase):
 
         item_id = distinct.json()["id"]
         updated = self.client.patch(
-            f"/movies/{item_id}", json={"title": "Act_on"}
+            f"/movies/{item_id}",
+            json={"title": "Act_on"},
         )
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()["title"], "Act_on")
 
         duplicate = self.create_movie("ACT_ON", 2026, "ENGLISH")
         self.assertEqual(duplicate.status_code, 409)
+
+    def test_create_movie_without_token_returns_401(self):
+        with TestClient(app) as anonymous_client:
+            response = anonymous_client.post(
+                "/movies/",
+                json={
+                    "title": "Inception",
+                    "release_year": 2010,
+                    "language": "English",
+                },
+            )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_delete_movie_as_regular_user_returns_403(self):
+        created = self.create_movie()
+        self.assertEqual(created.status_code, 201)
+        movie_id = created.json()["id"]
+        token = self.create_user_token("movie_regular", is_superuser=False)
+
+        response = self.client.delete(
+            f"/movies/{movie_id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.client.get(f"/movies/{movie_id}").status_code, 200)
 
 
 if __name__ == "__main__":
