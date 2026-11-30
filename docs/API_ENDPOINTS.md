@@ -7,25 +7,53 @@ See the [Week 1 verification](WEEK1_FINAL_VERIFICATION.md) and [Week 2 verificat
 | Method | Endpoint | Success | Purpose |
 | --- | --- | --- | --- |
 | GET | `/` | 200 | Returns the welcome message |
-| GET | `/health` | 200 | Returns `{"status": "healthy"}` |
-
-The health endpoint reports application liveness.
+| GET | `/health` | 200 | Reports application liveness with `{"status": "healthy"}` |
 
 ## Movies and Web Series, owner M4
 
-The titles router is defined in `src/api/titles.py` and registered in `src/main.py`.
+The titles router in `src/api/titles.py` manages movie and web-series entries in the shared catalog. The application registers the router in `src/main.py`.
 
-| Method | Endpoint | Success | Errors | Purpose |
+| Method | Endpoint | Access | Success | Errors |
 | --- | --- | --- | --- | --- |
-| GET | `/titles/` | 200, list of titles | Validation errors where applicable | List titles |
-| GET | `/titles/{title_id}` | 200 | 404 missing title; 422 invalid ID | Retrieve one title |
-| POST | `/titles/` | 201 | 409 duplicate identity; 422 invalid input | Create a title |
-| PATCH | `/titles/{title_id}` | 200 | 404 missing title; 409 duplicate identity; 422 invalid input | Update supplied fields |
-| DELETE | `/titles/{title_id}` | 200 | 404 missing title; 422 invalid ID | Delete a title |
+| GET | `/titles/` | Public | 200, list of titles | 422 invalid query |
+| GET | `/titles/{title_id}` | Public | 200 | 404 missing title, 422 invalid ID |
+| POST | `/titles/` | Authenticated user | 201 | 401, 409 duplicate identity, 422 invalid input |
+| PATCH | `/titles/{title_id}` | Authenticated user | 200 | 401, 404 missing title, 409 duplicate identity, 422 invalid input |
+| DELETE | `/titles/{title_id}` | Superuser | 200 | 401, 403, 404 missing title, 422 invalid ID |
 
-The collection path is `/titles/`. Item paths use `/titles/{title_id}`.
+For protected catalog routes, a missing or invalid token returns `401`. A signed-in user without superuser privileges receives `403` on superuser-only operations.
 
-Title routes currently allow requests without an authentication token. Search and filtering remain pending. Genre and platform associations are model-level only. The title API has no fields or endpoints for attaching them.
+### Search, filters, and pagination
+
+All query parameters on `GET /titles/` are optional.
+
+| Parameter | Purpose |
+| --- | --- |
+| `q` | Search by title text, 1–100 characters |
+| `year` | Filter by release year, 1888–2100 |
+| `language` | Filter by language, up to 100 characters |
+| `content_type` | Filter by `movie` or `web_series` |
+| `genre_id` | Filter by a positive genre ID |
+| `platform_id` | Filter by a positive platform ID |
+| `skip` | Number of records to skip, default `0` |
+| `limit` | Number of records to return, default `20`, maximum `100` |
+
+Example request:
+
+```http
+GET /titles/?q=inception&content_type=movie&limit=10
+```
+
+### Genre and platform associations
+
+Use the link endpoints to attach genres and platforms to an existing title. These operations return the updated title with HTTP `200`.
+
+| Method | Endpoint | Purpose | Access |
+| --- | --- | --- | --- |
+| PUT | `/titles/{title_id}/genres/{genre_id}` | Attach a genre | Authenticated user |
+| DELETE | `/titles/{title_id}/genres/{genre_id}` | Remove a genre link | Superuser |
+| PUT | `/titles/{title_id}/platforms/{platform_id}` | Attach a platform | Authenticated user |
+| DELETE | `/titles/{title_id}/platforms/{platform_id}` | Remove a platform link | Superuser |
 
 ### Title creation fields
 
@@ -36,14 +64,14 @@ Title routes currently allow requests without an authentication token. Search an
 | `content_type` | string | yes | `movie` or `web_series` |
 | `release_year` | integer | yes | 1888 to 2100, inclusive |
 | `language` | string | yes | Trimmed and must contain non-whitespace characters |
-| `duration_minutes` | integer or null | no | Greater than zero when supplied; must be null or omitted for web series |
-| `number_of_seasons` | integer or null | no | Greater than zero when supplied; must be null or omitted for movies |
+| `duration_minutes` | integer or null | no | Greater than zero when supplied. Must be null or omitted for web series. |
+| `number_of_seasons` | integer or null | no | Greater than zero when supplied. Must be null or omitted for movies. |
 
 `TitleResponse` includes these fields plus `id` and `created_at`.
 
 ### Create a movie
 
-POST `/titles/`
+Send an authenticated `POST /titles/` request:
 
 ```json
 {
@@ -56,11 +84,11 @@ POST `/titles/`
 }
 ```
 
-A successful request returns HTTP 201 and the created title.
+A successful request returns HTTP `201` and the created title.
 
 ### Create a web series
 
-POST `/titles/`
+Send an authenticated `POST /titles/` request:
 
 ```json
 {
@@ -74,9 +102,9 @@ POST `/titles/`
 
 ### Partial updates
 
-PATCH `/titles/{title_id}` accepts the fields to change. Title length is limited to 1–255 characters on both creation and update.
+`PATCH /titles/{title_id}` accepts the fields to change. Title length is limited to 1–255 characters on both creation and update.
 
-The service combines incoming fields with the stored record and validates the resulting data before saving. Conflicting movie and web-series fields return HTTP 422.
+The service combines the incoming fields with the stored record and validates the result before saving. Conflicting movie and web-series fields return HTTP `422`.
 
 For example, update a movie's duration:
 
@@ -86,7 +114,7 @@ For example, update a movie's duration:
 }
 ```
 
-When changing content type, clear the conflicting field in the same request. For example, convert a movie into a web-series record:
+When changing content type, clear the conflicting field in the same request. For example, convert a movie entry into a web-series entry:
 
 ```json
 {
@@ -96,24 +124,15 @@ When changing content type, clear the conflicting field in the same request. For
 }
 ```
 
-Rejected validation and duplicate updates preserve the stored record.
-
-Existing records that violate the new content-specific rules require their conflicting fields to be corrected in the same PATCH request.
+Rejected validation and duplicate updates preserve the stored record. Existing records that violate the content-specific rules require the conflicting fields to be corrected in the same PATCH request.
 
 ### Duplicate titles
 
-A duplicate has the same case-sensitive combination of:
+A duplicate has the same case-sensitive combination of `title`, `content_type`, `release_year`, and `language`. Different release years are allowed, supporting remakes with the same name.
 
-- `title`
-- `content_type`
-- `release_year`
-- `language`
+Migration `9e811ea57f63` adds the database constraint `uq_titles_identity`.
 
-Different release years are allowed, supporting remakes with the same name.
-
-The database enforces this rule through the `uq_titles_identity` constraint. Migration `9e811ea57f63` adds the constraint.
-
-Duplicate POST and PATCH requests return HTTP 409:
+Duplicate POST and PATCH requests return HTTP `409`:
 
 ```json
 {
@@ -125,7 +144,7 @@ The service rolls back a duplicate-write transaction before returning the error.
 
 ### Missing titles
 
-Requests for a missing title return HTTP 404:
+Requests for a missing title return HTTP `404`:
 
 ```json
 {
@@ -135,7 +154,7 @@ Requests for a missing title return HTTP 404:
 
 ### Deletion
 
-A successful DELETE returns HTTP 200:
+A successful superuser `DELETE /titles/{title_id}` returns HTTP `200`:
 
 ```json
 {
@@ -143,17 +162,21 @@ A successful DELETE returns HTTP 200:
 }
 ```
 
+### Dedicated Movie endpoints
+
+The `/movies/` and `/movies/{movie_id}` read endpoints are public. Creating or updating a movie requires an authenticated user. Deleting a movie requires a superuser.
+
 ## Users and Authentication, owner M2
 
 The authentication router is defined in `src/api/auth.py` and registered in the main application.
 
 | Method | Endpoint | Success | Errors | Purpose |
 | --- | --- | --- | --- | --- |
-| POST | `/auth/register` | 201, public user data | 409 duplicate email or username; 422 invalid input | Register a user |
-| POST | `/auth/login` | 200, bearer token | 401 invalid credentials; 403 inactive account; 422 invalid input | Log in using JSON |
-| POST | `/auth/token` | 200, bearer token | 401 invalid credentials; 403 inactive account; 422 invalid input | OAuth2 password-form login |
-| GET | `/auth/me` | 200, public user data | 401 invalid or expired token; 403 inactive account; 404 missing user | Retrieve the authenticated profile |
-| PATCH | `/auth/me` | 200, updated public user data | 401 unauthorized; 409 duplicate email or username; 422 invalid input | Update the authenticated profile |
+| POST | `/auth/register` | 201, public user data | 409 duplicate email or username, 422 invalid input | Register a user |
+| POST | `/auth/login` | 200, bearer token | 401 invalid credentials, 403 inactive account, 422 invalid input | Log in using JSON |
+| POST | `/auth/token` | 200, bearer token | 401 invalid credentials, 403 inactive account, 422 invalid input | OAuth2 password-form login |
+| GET | `/auth/me` | 200, public user data | 401 invalid or expired token, 403 inactive account, 404 missing user | Retrieve the authenticated profile |
+| PATCH | `/auth/me` | 200, updated public user data | 401 unauthorized, 409 duplicate email or username, 422 invalid input | Update the authenticated profile |
 
 Protected profile routes use bearer-token authentication.
 
@@ -162,7 +185,7 @@ Protected profile routes use bearer-token authentication.
 | Field | Required | Rules |
 | --- | --- | --- |
 | `email` | yes | Validated, trimmed, lowercased, maximum 255 characters, unique |
-| `username` | yes | 3 to 50 characters; letters, numbers, underscores, and hyphens; unique |
+| `username` | yes | 3 to 50 characters, letters, numbers, underscores, and hyphens, unique |
 | `password` | yes | 8 to 128 characters, including uppercase, lowercase, a digit, and a special character |
 | `full_name` | no | Maximum 100 characters |
 | `is_active` | no | Defaults to true |
@@ -180,7 +203,7 @@ POST `/auth/login`
 }
 ```
 
-A successful login returns HTTP 200:
+A successful login returns HTTP `200`:
 
 ```json
 {
@@ -189,19 +212,15 @@ A successful login returns HTTP 200:
 }
 ```
 
-The token contains the user ID in `sub` and the username. Expiration is controlled by `ACCESS_TOKEN_EXPIRE_MINUTES`, which defaults to 30 minutes.
-
-Inactive accounts are rejected with HTTP 403.
+The token contains the user ID in `sub` and the username. `ACCESS_TOKEN_EXPIRE_MINUTES` controls expiration and defaults to 30 minutes. Inactive accounts are rejected with HTTP `403`.
 
 ### OAuth2 form login
 
-POST `/auth/token` accepts password-form credentials using the `username` and `password` fields.
-
-This endpoint supports Swagger UI's Authorize flow.
+`POST /auth/token` accepts password-form credentials in the `username` and `password` fields. This endpoint supports Swagger UI's **Authorize** flow.
 
 ### Authenticated profile
 
-GET `/auth/me` requires this header:
+`GET /auth/me` requires this header:
 
 ```http
 Authorization: Bearer <access_token>
@@ -222,25 +241,26 @@ Example successful response:
 }
 ```
 
-PATCH `/auth/me` updates supported profile fields for the authenticated account.
+`PATCH /auth/me` updates supported profile fields for the authenticated account.
 
 ## Genres and OTT Platforms, owner M2
 
 Both collections use trailing slashes. Item paths use an integer ID.
 
-| Method | Genre endpoint | Platform endpoint | Success | Errors |
-| --- | --- | --- | --- | --- |
-| GET | `/genres/` | `/platforms/` | 200 | |
-| POST | `/genres/` | `/platforms/` | 201 | 409, 422 |
-| GET | `/genres/{genre_id}` | `/platforms/{platform_id}` | 200 | 404, 422 |
-| PATCH | `/genres/{genre_id}` | `/platforms/{platform_id}` | 200 | 404, 409, 422 |
-| DELETE | `/genres/{genre_id}` | `/platforms/{platform_id}` | 200 | 404, 422 |
+| Method | Genre endpoint | Platform endpoint | Access | Success | Errors |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/genres/` | `/platforms/` | Public | 200 | |
+| GET | `/genres/{genre_id}` | `/platforms/{platform_id}` | Public | 200 | 404, 422 |
+| GET | `/genres/{genre_id}/titles` | `/platforms/{platform_id}/titles` | Public | 200, list of linked titles | 404, 422 |
+| POST | `/genres/` | `/platforms/` | Authenticated user | 201 | 401, 409, 422 |
+| PATCH | `/genres/{genre_id}` | `/platforms/{platform_id}` | Authenticated user | 200 | 401, 404, 409, 422 |
+| DELETE | `/genres/{genre_id}` | `/platforms/{platform_id}` | Superuser | 200 | 401, 403, 404, 422 |
 
-On creation, supply a nonblank `name`. Names are trimmed and case-sensitive, with a maximum of 100 characters for genres and 150 for platforms. Both accept an optional `description`. Platforms also accept an optional HTTP or HTTPS `website_url` up to 500 characters.
+On creation, supply a nonblank `name`. Names are trimmed and case-sensitive. The maximum length is 100 characters for genres and 150 for platforms. Both accept an optional `description`. Platforms also accept an optional HTTP or HTTPS `website_url` up to 500 characters.
 
-PATCH preserves omitted fields. Explicit null clears `description` or `website_url`. A null or blank name returns 422. A duplicate name returns 409 and preserves the stored record. Missing integer IDs return 404 and malformed IDs return 422.
+PATCH preserves omitted fields. Explicit null clears `description` or `website_url`, where applicable. A null or blank name returns `422`. A duplicate name returns `409` and preserves the stored record. An integer ID with no matching record returns `404`; a non-integer ID returns `422`.
 
-DELETE returns a success message and removes the record and its title links while preserving the titles. These routes currently allow unauthenticated requests. See the [Week 2 verification](WEEK2_GENRES_PLATFORMS.md) for SQLite and PostgreSQL evidence.
+DELETE returns a success message and removes the genre or platform and its title links. The linked titles are preserved. See the [Week 2 verification](WEEK2_GENRES_PLATFORMS.md) for SQLite and PostgreSQL evidence.
 
 ## Background synchronization
 
@@ -252,12 +272,14 @@ The final synchronization endpoint and implementation remain to be agreed.
 
 ## Testing and evidence
 
-See the [Week 1 verification](WEEK1_FINAL_VERIFICATION.md) for title and authentication evidence and the [Week 2 verification](WEEK2_GENRES_PLATFORMS.md) for Genre and Platform evidence.
+The latest SQLite regression run passed 420 tests without warnings. The 16 Movie API tests include an anonymous create request that returns `401` and a regular-user delete request that returns `403` and preserves the movie.
 
-- [Testing report](WEEK1_TEST_REPORT.md)
-- [Bug report](WEEK1_BUG_REPORT.md)
-- [Live API evidence](WEEK1_API_EVIDENCE.md)
+- [Week 1 final verification](WEEK1_FINAL_VERIFICATION.md)
+- [Week 2 verification](WEEK2_GENRES_PLATFORMS.md)
+- [Week 1 testing report](WEEK1_TEST_REPORT.md)
+- [Week 1 bug report](WEEK1_BUG_REPORT.md)
+- [Week 1 live API evidence](WEEK1_API_EVIDENCE.md)
 
 ## OpenAPI follow-up
 
-Genre and Platform item routes declare applicable 404 and 409 responses. The Week 2 CRUD suite checks these declarations.
+Genre and Platform item routes declare applicable `404` and `409` responses. The Week 2 CRUD suite checks these declarations.

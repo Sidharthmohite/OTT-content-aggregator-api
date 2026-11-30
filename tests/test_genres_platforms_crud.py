@@ -1,5 +1,5 @@
-﻿import pytest
-from fastapi.testclient import TestClient
+import pytest
+from tests.auth_test_helpers import authenticated_test_client
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -37,7 +37,7 @@ def context():
     app.dependency_overrides[get_db] = override_get_db
 
     try:
-        with TestClient(app) as client:
+        with authenticated_test_client(app, factory) as client:
             yield client, factory
     finally:
         app.dependency_overrides.clear()

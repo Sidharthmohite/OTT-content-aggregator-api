@@ -133,7 +133,7 @@ The invalid ID response was verified:
 Install testing dependencies if needed:
 
 ```powershell
-python -m pip install pytest httpx
+python -m pip install pytest httpx2
 ```
 
 ### Run the complete test suite

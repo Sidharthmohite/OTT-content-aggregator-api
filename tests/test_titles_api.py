@@ -1,7 +1,7 @@
 """Tests for title CRUD and validation using an in-memory SQLite database."""
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.auth_test_helpers import authenticated_test_client
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -56,7 +56,7 @@ def client():
     app.dependency_overrides[get_db] = override_get_db
 
     try:
-        with TestClient(app) as test_client:
+        with authenticated_test_client(app, TestingSession) as test_client:
             yield test_client
     finally:
         app.dependency_overrides.clear()

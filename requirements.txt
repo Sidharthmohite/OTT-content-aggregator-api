@@ -10,4 +10,4 @@ PyJWT
 passlib[bcrypt]
 bcrypt<5.0.0
 pytest
-httpx
+httpx2
