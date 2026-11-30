@@ -1,7 +1,8 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
+from src.core.security import get_current_user, require_superuser
 from src.schemas.movie import MovieCreate, MovieUpdate, MovieResponse
 from src.services import movie_service
 
@@ -36,11 +37,13 @@ def read_movie(
 @router.post(
     "/",
     response_model=MovieResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    responses={401: {"description": "Not authenticated"}},
 )
 def create_movie(
     movie_data: MovieCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
 ):
     movie = movie_service.create_movie(db, movie_data)
 
@@ -53,11 +56,16 @@ def create_movie(
     return movie
 
 
-@router.patch("/{movie_id}", response_model=MovieResponse)
+@router.patch(
+    "/{movie_id}",
+    response_model=MovieResponse,
+    responses={401: {"description": "Not authenticated"}},
+)
 def update_movie(
     movie_id: int,
     movie_data: MovieUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
 ):
     movie = movie_service.update_movie(
         db, movie_id, movie_data
@@ -78,10 +86,17 @@ def update_movie(
     return movie
 
 
-@router.delete("/{movie_id}")
+@router.delete(
+    "/{movie_id}",
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Superuser required"},
+    },
+)
 def delete_movie(
     movie_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _user=Depends(require_superuser),
 ):
     deleted = movie_service.delete_movie(db, movie_id)
 
