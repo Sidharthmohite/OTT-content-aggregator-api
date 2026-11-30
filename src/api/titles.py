@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
+from src.core.security import get_current_user, require_superuser
 from src.schemas.title import TitleCreate, TitleResponse, TitleUpdate
 from src.services import catalog_service
 
@@ -61,9 +62,16 @@ def read_title(title_id: int, db: Session = Depends(get_db)):
     "/",
     response_model=TitleResponse,
     status_code=status.HTTP_201_CREATED,
-    responses={409: {"description": "Duplicate title identity"}},
+    responses={
+        401: {"description": "Not authenticated"},
+        409: {"description": "Duplicate title identity"},
+    },
 )
-def create_title(title_data: TitleCreate, db: Session = Depends(get_db)):
+def create_title(
+    title_data: TitleCreate,
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
+):
     try:
         return catalog_service.create_title(db, title_data)
     except catalog_service.DuplicateTitleError as exc:
@@ -74,6 +82,7 @@ def create_title(title_data: TitleCreate, db: Session = Depends(get_db)):
     "/{title_id}",
     response_model=TitleResponse,
     responses={
+        401: {"description": "Not authenticated"},
         404: {"description": "Title not found"},
         409: {"description": "Duplicate title identity"},
     },
@@ -82,6 +91,7 @@ def update_title(
     title_id: int,
     title_data: TitleUpdate,
     db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
 ):
     try:
         title = catalog_service.update_title(db, title_id, title_data)
@@ -102,9 +112,17 @@ def update_title(
 
 @router.delete(
     "/{title_id}",
-    responses={404: {"description": "Title not found"}},
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Superuser required"},
+        404: {"description": "Title not found"},
+    },
 )
-def delete_title(title_id: int, db: Session = Depends(get_db)):
+def delete_title(
+    title_id: int,
+    db: Session = Depends(get_db),
+    _user=Depends(require_superuser),
+):
     deleted = catalog_service.delete_title(db, title_id)
 
     if not deleted:
@@ -118,12 +136,16 @@ def delete_title(title_id: int, db: Session = Depends(get_db)):
 @router.put(
     "/{title_id}/platforms/{platform_id}",
     response_model=TitleResponse,
-    responses={404: {"description": "Title or platform not found"}},
+    responses={
+        401: {"description": "Not authenticated"},
+        404: {"description": "Title or platform not found"},
+    },
 )
 def add_platform_to_title(
     title_id: int,
     platform_id: int,
     db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
 ):
     try:
         return catalog_service.add_platform(db, title_id, platform_id)
@@ -134,12 +156,17 @@ def add_platform_to_title(
 @router.delete(
     "/{title_id}/platforms/{platform_id}",
     response_model=TitleResponse,
-    responses={404: {"description": "Title, platform or link not found"}},
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Superuser required"},
+        404: {"description": "Title, platform or link not found"},
+    },
 )
 def remove_platform_from_title(
     title_id: int,
     platform_id: int,
     db: Session = Depends(get_db),
+    _user=Depends(require_superuser),
 ):
     try:
         return catalog_service.remove_platform(db, title_id, platform_id)
@@ -152,12 +179,16 @@ def remove_platform_from_title(
 @router.put(
     "/{title_id}/genres/{genre_id}",
     response_model=TitleResponse,
-    responses={404: {"description": "Title or genre not found"}},
+    responses={
+        401: {"description": "Not authenticated"},
+        404: {"description": "Title or genre not found"},
+    },
 )
 def add_genre_to_title(
     title_id: int,
     genre_id: int,
     db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
 ):
     try:
         return catalog_service.add_genre(db, title_id, genre_id)
@@ -168,12 +199,17 @@ def add_genre_to_title(
 @router.delete(
     "/{title_id}/genres/{genre_id}",
     response_model=TitleResponse,
-    responses={404: {"description": "Title, genre or link not found"}},
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Superuser required"},
+        404: {"description": "Title, genre or link not found"},
+    },
 )
 def remove_genre_from_title(
     title_id: int,
     genre_id: int,
     db: Session = Depends(get_db),
+    _user=Depends(require_superuser),
 ):
     try:
         return catalog_service.remove_genre(db, title_id, genre_id)
