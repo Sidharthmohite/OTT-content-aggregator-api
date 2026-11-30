@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
+from src.core.security import get_current_user, require_superuser
 from src.schemas.platform import PlatformCreate, PlatformResponse, PlatformUpdate
 from src.schemas.title import TitleResponse
 from src.services import catalog_service, platform_service
@@ -49,11 +50,15 @@ def read_platform_titles(
     "/",
     response_model=PlatformResponse,
     status_code=status.HTTP_201_CREATED,
-    responses={409: {"description": "Platform name already exists"}},
+    responses={
+        401: {"description": "Not authenticated"},
+        409: {"description": "Platform name already exists"},
+    },
 )
 def create_platform(
     platform_data: PlatformCreate,
     db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
 ):
     try:
         return platform_service.create_platform(db, platform_data)
@@ -65,6 +70,7 @@ def create_platform(
     "/{platform_id}",
     response_model=PlatformResponse,
     responses={
+        401: {"description": "Not authenticated"},
         404: {"description": "Platform not found"},
         409: {"description": "Platform name already exists"},
     },
@@ -73,6 +79,7 @@ def update_platform(
     platform_id: int,
     platform_data: PlatformUpdate,
     db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
 ):
     try:
         platform = platform_service.update_platform(
@@ -88,9 +95,17 @@ def update_platform(
 
 @router.delete(
     "/{platform_id}",
-    responses={404: {"description": "Platform not found"}},
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Superuser required"},
+        404: {"description": "Platform not found"},
+    },
 )
-def delete_platform(platform_id: int, db: Session = Depends(get_db)):
+def delete_platform(
+    platform_id: int,
+    db: Session = Depends(get_db),
+    _user=Depends(require_superuser),
+):
     if not platform_service.delete_platform(db, platform_id):
         raise HTTPException(status_code=404, detail="Platform not found")
     return {"message": "Platform deleted successfully"}
