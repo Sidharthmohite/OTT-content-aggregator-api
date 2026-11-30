@@ -1,12 +1,18 @@
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from src.models.genre import Genre
+from src.models.platform import Platform
 from src.models.title import Title
 from src.schemas.title import TitleCreate, TitleUpdate
 
 
 class DuplicateTitleError(Exception):
+    pass
+
+
+class NotFoundError(Exception):
     pass
 
 
@@ -44,13 +50,17 @@ def get_titles(
     year: int | None = None,
     language: str | None = None,
     content_type: str | None = None,
+    platform_id: int | None = None,
+    genre_id: int | None = None,
     skip: int = 0,
     limit: int = 20,
 ):
-    query = db.query(Title)
+    query = db.query(Title).options(
+        selectinload(Title.platforms),
+        selectinload(Title.genres),
+    )
 
     if q:
-        # % ani _ he LIKE che special characters aahet, mhanun escape karto
         escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         query = query.filter(Title.title.ilike(f"%{escaped}%", escape="\\"))
 
@@ -62,6 +72,12 @@ def get_titles(
 
     if content_type:
         query = query.filter(Title.content_type == content_type)
+
+    if platform_id is not None:
+        query = query.filter(Title.platforms.any(Platform.id == platform_id))
+
+    if genre_id is not None:
+        query = query.filter(Title.genres.any(Genre.id == genre_id))
 
     return query.order_by(Title.id).offset(skip).limit(limit).all()
 
@@ -121,3 +137,63 @@ def delete_title(db: Session, title_id: int):
     db.commit()
 
     return True
+
+
+# ---- Title <-> Platform / Genre links ----
+
+def _add_link(db: Session, title_id: int, model, related_id: int,
+              relation: str, label: str):
+    title = get_title(db, title_id)
+    if title is None:
+        raise NotFoundError("Title not found")
+
+    related = db.get(model, related_id)
+    if related is None:
+        raise NotFoundError(f"{label} not found")
+
+    items = getattr(title, relation)
+    if related not in items:
+        items.append(related)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+
+    db.refresh(title)
+    return title
+
+
+def _remove_link(db: Session, title_id: int, model, related_id: int,
+                 relation: str, label: str):
+    title = get_title(db, title_id)
+    if title is None:
+        raise NotFoundError("Title not found")
+
+    related = db.get(model, related_id)
+    if related is None:
+        raise NotFoundError(f"{label} not found")
+
+    items = getattr(title, relation)
+    if related not in items:
+        raise NotFoundError(f"Title is not linked to this {label.lower()}")
+
+    items.remove(related)
+    db.commit()
+    db.refresh(title)
+    return title
+
+
+def add_platform(db: Session, title_id: int, platform_id: int):
+    return _add_link(db, title_id, Platform, platform_id, "platforms", "Platform")
+
+
+def remove_platform(db: Session, title_id: int, platform_id: int):
+    return _remove_link(db, title_id, Platform, platform_id, "platforms", "Platform")
+
+
+def add_genre(db: Session, title_id: int, genre_id: int):
+    return _add_link(db, title_id, Genre, genre_id, "genres", "Genre")
+
+
+def remove_genre(db: Session, title_id: int, genre_id: int):
+    return _remove_link(db, title_id, Genre, genre_id, "genres", "Genre")

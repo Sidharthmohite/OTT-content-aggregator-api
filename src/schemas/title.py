@@ -3,6 +3,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+
 class TitleCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
@@ -31,6 +32,20 @@ class TitleCreate(BaseModel):
         return self
 
 
+class PlatformBrief(BaseModel):
+    id: int
+    name: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class GenreBrief(BaseModel):
+    id: int
+    name: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class TitleResponse(BaseModel):
     id: int
     title: str
@@ -41,6 +56,8 @@ class TitleResponse(BaseModel):
     duration_minutes: Optional[int]
     number_of_seasons: Optional[int]
     created_at: datetime
+    platforms: list[PlatformBrief] = []
+    genres: list[GenreBrief] = []
 
     model_config = ConfigDict(from_attributes=True)
 

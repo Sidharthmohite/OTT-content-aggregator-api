@@ -24,6 +24,8 @@ def read_titles(
     year: Optional[int] = Query(None, ge=1888, le=2100),
     language: Optional[str] = Query(None, max_length=100),
     content_type: Optional[Literal["movie", "web_series"]] = None,
+    platform_id: Optional[int] = Query(None, ge=1),
+    genre_id: Optional[int] = Query(None, ge=1),
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -34,6 +36,8 @@ def read_titles(
         year=year,
         language=language,
         content_type=content_type,
+        platform_id=platform_id,
+        genre_id=genre_id,
         skip=skip,
         limit=limit,
     )
@@ -107,3 +111,71 @@ def delete_title(title_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Title not found")
 
     return {"message": "Title deleted successfully"}
+
+
+# ---- Title <-> Platform links ----
+
+@router.put(
+    "/{title_id}/platforms/{platform_id}",
+    response_model=TitleResponse,
+    responses={404: {"description": "Title or platform not found"}},
+)
+def add_platform_to_title(
+    title_id: int,
+    platform_id: int,
+    db: Session = Depends(get_db),
+):
+    try:
+        return catalog_service.add_platform(db, title_id, platform_id)
+    except catalog_service.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.delete(
+    "/{title_id}/platforms/{platform_id}",
+    response_model=TitleResponse,
+    responses={404: {"description": "Title, platform or link not found"}},
+)
+def remove_platform_from_title(
+    title_id: int,
+    platform_id: int,
+    db: Session = Depends(get_db),
+):
+    try:
+        return catalog_service.remove_platform(db, title_id, platform_id)
+    except catalog_service.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# ---- Title <-> Genre links ----
+
+@router.put(
+    "/{title_id}/genres/{genre_id}",
+    response_model=TitleResponse,
+    responses={404: {"description": "Title or genre not found"}},
+)
+def add_genre_to_title(
+    title_id: int,
+    genre_id: int,
+    db: Session = Depends(get_db),
+):
+    try:
+        return catalog_service.add_genre(db, title_id, genre_id)
+    except catalog_service.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.delete(
+    "/{title_id}/genres/{genre_id}",
+    response_model=TitleResponse,
+    responses={404: {"description": "Title, genre or link not found"}},
+)
+def remove_genre_from_title(
+    title_id: int,
+    genre_id: int,
+    db: Session = Depends(get_db),
+):
+    try:
+        return catalog_service.remove_genre(db, title_id, genre_id)
+    except catalog_service.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
