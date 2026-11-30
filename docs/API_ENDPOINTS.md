@@ -165,7 +165,11 @@ A successful superuser `DELETE /titles/{title_id}` returns HTTP `200`:
 ### Dedicated Movie endpoints
 
 The `/movies/` and `/movies/{movie_id}` read endpoints are public. Creating or updating a movie requires an authenticated user. Deleting a movie requires a superuser.
+### Dedicated Web Series endpoints
 
+`GET /web-series/` and `GET /web-series/{series_id}` are public. Creating or updating a web series requires an authenticated user. Deleting a web series requires a superuser.
+
+Write requests without a token return HTTP `401`. A regular user who attempts to delete a web series receives HTTP `403`, and the series remains available.
 ## Users and Authentication, owner M2
 
 The authentication router is defined in `src/api/auth.py` and registered in the main application.
@@ -272,7 +276,7 @@ The final synchronization endpoint and implementation remain to be agreed.
 
 ## Testing and evidence
 
-The latest SQLite regression run passed 420 tests without warnings. The 16 Movie API tests include an anonymous create request that returns `401` and a regular-user delete request that returns `403` and preserves the movie.
+The latest SQLite regression run passed 420 tests without warnings.The 17 Web Series API tests cover public reads, anonymous write rejection, regular-user creation and updates, and superuser-only deletion.
 
 - [Week 1 final verification](WEEK1_FINAL_VERIFICATION.md)
 - [Week 2 verification](WEEK2_GENRES_PLATFORMS.md)
