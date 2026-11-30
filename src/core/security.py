@@ -22,7 +22,7 @@ from fastapi.security import OAuth2PasswordBearer
 from src.core.config import settings
 
 # OAuth2 scheme for extracting Bearer tokens from the Authorization header
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
