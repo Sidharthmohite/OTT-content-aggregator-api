@@ -1,8 +1,24 @@
 # OTT Content Aggregator API
 
+<<<<<<< HEAD
 FastAPI-based backend service for movie and web-series catalog management, user registration, authentication, genres, and platforms. The application uses SQLAlchemy ORM and PostgreSQL for database persistence.
 
 ## Features
+=======
+A FastAPI-based backend service for managing movie and web-series catalogs, user authentication, genres, and OTT platforms. The application uses SQLAlchemy with PostgreSQL and provides REST APIs with validation and error handling.
+
+## Tech Stack
+
+- Python
+- FastAPI
+- PostgreSQL
+- SQLAlchemy
+- Alembic
+- JWT Authentication
+- Pytest
+
+## Local Setup
+>>>>>>> 3dfa198 (Update alembic env to import all models, README)
 
 - FastAPI backend with REST API endpoints
 - PostgreSQL database integration
@@ -43,6 +59,7 @@ python -m venv .venv
 
 ```powershell
 python -m pip install -r requirements.txt
+<<<<<<< HEAD
 ```
 
 ### 3. Configure environment variables
@@ -160,3 +177,6 @@ Historical commit bad7e96 had 326 tests collected. The M3 report records 390 pas
 The project provides backend APIs for catalog, user authentication, genres, and platforms. Further improvements and integrations may be developed through feature branches and pull requests.
 
 Contributions should be made on a separate branch and submitted through a pull request targeting `main`. Do not merge without team review.
+=======
+Copy-Item .env.example .env
+>>>>>>> 3dfa198 (Update alembic env to import all models, README)

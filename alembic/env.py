@@ -1,3 +1,4 @@
+
 import os
 import sys
 from logging.config import fileConfig
@@ -12,11 +13,20 @@ sys.path.insert(0, os.path.realpath(os.path.join(os.path.dirname(__file__), ".."
 from src.core.config import settings
 from src.core.database import Base
 
-# Import models so Alembic autogenerate detects tables as teammates add them
+# Import all models so Alembic detects their tables
 try:
-    from src.models import user, title, genre, platform  # noqa: F401
-except ImportError:
-    pass
+    from src.models import (
+        user,
+        title,
+        genre,
+        platform,
+        movie,
+        web_series,
+    )  # noqa: F401
+except ImportError as exc:
+    raise RuntimeError(
+        f"Failed to import database models: {exc}"
+    ) from exc
 
 # Alembic Config object
 config = context.config
@@ -26,18 +36,18 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Set database URL dynamically from project settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# Escape '%' to prevent ConfigParser interpolation errors
+database_url = settings.DATABASE_URL.replace("%", "%%")
+config.set_main_option("sqlalchemy.url", database_url)
 
-# Model MetaData object for 'autogenerate' support
+# Model MetaData object for autogenerate support
 target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode.
-
-    Configures the context with just a URL and not an Engine.
-    """
+    """Run migrations in offline mode."""
     url = config.get_main_option("sqlalchemy.url")
+
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -50,12 +60,14 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode.
+    """Run migrations in online mode."""
+    configuration = config.get_section(
+        config.config_ini_section,
+        {},
+    )
 
-    Creates an Engine and associates a connection with the context.
-    """
-    configuration = config.get_section(config.config_ini_section, {})
     configuration["sqlalchemy.url"] = settings.DATABASE_URL
+
     connectable = engine_from_config(
         configuration,
         prefix="sqlalchemy.",
@@ -76,4 +88,3 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
-
