@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
 from src.schemas.platform import PlatformCreate, PlatformResponse, PlatformUpdate
-from src.services import platform_service
+from src.schemas.title import TitleResponse
+from src.services import catalog_service, platform_service
 
 
 router = APIRouter(prefix="/platforms", tags=["OTT Platforms"])
@@ -24,6 +25,24 @@ def read_platform(platform_id: int, db: Session = Depends(get_db)):
     if platform is None:
         raise HTTPException(status_code=404, detail="Platform not found")
     return platform
+
+
+@router.get(
+    "/{platform_id}/titles",
+    response_model=list[TitleResponse],
+    responses={404: {"description": "Platform not found"}},
+)
+def read_platform_titles(
+    platform_id: int,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    if platform_service.get_platform(db, platform_id) is None:
+        raise HTTPException(status_code=404, detail="Platform not found")
+    return catalog_service.get_titles(
+        db, platform_id=platform_id, skip=skip, limit=limit
+    )
 
 
 @router.post(
