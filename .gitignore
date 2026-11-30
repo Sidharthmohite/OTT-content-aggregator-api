@@ -8,3 +8,5 @@ __pycache__/
 # Local database files
 *.db
 *.sqlite
+
+*.dump
