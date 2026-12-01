@@ -1,5 +1,7 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+﻿from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
@@ -10,11 +12,25 @@ from src.services import search_service
 router = APIRouter()
 
 
+class GenreTitleResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    description: str | None = None
+    content_type: str
+    release_year: int
+    language: str
+    duration_minutes: int | None = None
+    number_of_seasons: int | None = None
+    created_at: datetime | None = None
+
+
 class GenreContentResponse(BaseModel):
     genre_id: int
     genre_name: str
-    movies: list[MovieResponse]
-    web_series: list[WebSeriesResponse]
+    movies: list[GenreTitleResponse]
+    web_series: list[GenreTitleResponse]
 
 
 @router.get(
@@ -101,7 +117,7 @@ def get_content_by_genre_id(genre_id: int, db: Session = Depends(get_db)):
     },
 )
 def get_content_by_genre_name(
-    name: str = Query(..., min_length=1, description="Genre name, e.g. Action"),
+    name: str = Query(..., min_length=1, description="Genre name, e.g. Sci-Fi"),
     db: Session = Depends(get_db),
 ):
     if not name.strip():

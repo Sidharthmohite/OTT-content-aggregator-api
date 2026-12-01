@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from src.models.genre import Genre
 from src.models.movie import Movie
+from src.models.title import Title
 from src.models.web_series import WebSeries
 
 
@@ -34,24 +35,24 @@ def search_web_series(db: Session, title: str) -> list[WebSeries]:
     )
 
 
+def _titles_by_type(db: Session, genre_id: int, content_type: str) -> list[Title]:
+    return (
+        db.query(Title)
+        .filter(
+            Title.genres.any(Genre.id == genre_id),
+            Title.content_type == content_type,
+        )
+        .order_by(Title.title)
+        .all()
+    )
+
+
 def _genre_content(db: Session, genre: Genre) -> dict:
-    movies = (
-        db.query(Movie)
-        .filter(Movie.genres.any(Genre.id == genre.id))
-        .order_by(Movie.title)
-        .all()
-    )
-    series = (
-        db.query(WebSeries)
-        .filter(WebSeries.genres.any(Genre.id == genre.id))
-        .order_by(WebSeries.title)
-        .all()
-    )
     return {
         "genre_id": genre.id,
         "genre_name": genre.name,
-        "movies": movies,
-        "web_series": series,
+        "movies": _titles_by_type(db, genre.id, "movie"),
+        "web_series": _titles_by_type(db, genre.id, "web_series"),
     }
 
 
