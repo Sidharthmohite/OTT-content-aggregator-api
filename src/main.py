@@ -1,6 +1,7 @@
-from fastapi import FastAPI, Request
+﻿from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from src.api.search import router as search_router
 from src.api.auth import router as auth_router
 from src.api.genres import router as genres_router
 from src.api.platforms import router as platforms_router
@@ -23,6 +24,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
+app.include_router(search_router)
 app.include_router(titles_router)
 app.include_router(auth_router)
 app.include_router(genres_router)
