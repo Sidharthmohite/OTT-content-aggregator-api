@@ -317,3 +317,28 @@ def test_duplicate_patch_returns_409_and_preserves_record(client):
     stored = client.get(url)
     assert stored.status_code == 200
     assert stored.json() == valid_update.json()
+
+def test_filter_titles_by_platform(client):
+    netflix = client.post("/platforms/", json={"name": "Netflix"}).json()["id"]
+    prime = client.post("/platforms/", json={"name": "Prime Video"}).json()["id"]
+    client.post("/platforms/", json={"name": "Unlinked"})
+    movie = client.post("/titles/", json=MOVIE).json()["id"]
+    series = client.post("/titles/", json=SERIES).json()["id"]
+
+    for title_id, platform_id in ((movie, netflix), (movie, prime), (series, prime)):
+        assert client.put(f"/titles/{title_id}/platforms/{platform_id}").status_code == 200
+
+    for params, expected_ids in (
+        ({"platform_name": "Netflix"}, [movie]),
+        ({"platform_id": netflix}, [movie]),
+        ({"platform_id": netflix, "platform_name": "Netflix"}, [movie]),
+        ({"platform_id": prime, "platform_name": "Netflix"}, []),
+        ({"platform_name": "netflix"}, []),
+        ({"platform_name": "Missing"}, []),
+        ({"platform_name": "Unlinked"}, []),
+    ):
+        response = client.get("/titles/", params=params)
+        assert response.status_code == 200
+        assert [item["id"] for item in response.json()] == expected_ids
+
+    assert client.get("/titles/", params={"platform_name": ""}).status_code == 422
