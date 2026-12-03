@@ -153,10 +153,26 @@ class TestSearchAndGenreAPI(unittest.TestCase):
         self.assertEqual([m["title"] for m in body["movies"]], ["Inception"])
         self.assertEqual([s["title"] for s in body["web_series"]], ["Dark"])
 
-    def test_genre_content_by_name_case_insensitive(self):
-        r = self.client.get("/genres/content/by-name", params={"name": "sci-fi"})
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["genre_id"], self.scifi_id)
+    def test_genre_content_by_name_distinguishes_capitalization(self):
+        with self.TestSessionLocal() as db:
+            upper = Genre(name="Action")
+            lower = Genre(name="action")
+            db.add_all([upper, lower])
+            db.commit()
+            expected_ids = {"Action": upper.id, "action": lower.id}
+
+        for name, expected_id in expected_ids.items():
+            with self.subTest(name=name):
+                response = self.client.get(
+                    "/genres/content/by-name", params={"name": name}
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["genre_id"], expected_id)
+
+        response = self.client.get(
+            "/genres/content/by-name", params={"name": "ACTION"}
+        )
+        self.assertEqual(response.status_code, 404)
 
     def test_genre_without_content_returns_empty_lists(self):
         r = self.client.get(f"/genres/{self.empty_id}/content")

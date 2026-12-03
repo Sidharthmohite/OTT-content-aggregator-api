@@ -1,5 +1,4 @@
-﻿from sqlalchemy import func
-from sqlalchemy.orm import Session
+﻿from sqlalchemy.orm import Session
 
 from src.models.genre import Genre
 from src.models.movie import Movie
@@ -64,7 +63,7 @@ def get_genre_content_by_id(db: Session, genre_id: int) -> dict | None:
 def get_genre_content_by_name(db: Session, name: str) -> dict | None:
     genre = (
         db.query(Genre)
-        .filter(func.lower(Genre.name) == name.strip().lower())
+        .filter(Genre.name == name.strip())
         .first()
     )
     return _genre_content(db, genre) if genre else None
