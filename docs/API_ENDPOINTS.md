@@ -35,6 +35,7 @@ All query parameters on `GET /titles/` are optional.
 | `content_type` | Filter by `movie` or `web_series` |
 | `genre_id` | Filter by a positive genre ID |
 | `platform_id` | Filter by a positive platform ID |
+| `platform_name` | Filter by exact, case-sensitive platform name, 1 to 150 characters. If both platform filters are supplied, they must match the same platform. |
 | `skip` | Number of records to skip, default `0` |
 | `limit` | Number of records to return, default `20`, maximum `100` |
 

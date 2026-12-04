@@ -1,4 +1,4 @@
-from sqlalchemy import func
+from sqlalchemy import and_, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -54,6 +54,8 @@ def get_titles(
     genre_id: int | None = None,
     skip: int = 0,
     limit: int = 20,
+    *,
+    platform_name: str | None = None,
 ):
     query = db.query(Title).options(
         selectinload(Title.platforms),
@@ -73,8 +75,13 @@ def get_titles(
     if content_type:
         query = query.filter(Title.content_type == content_type)
 
+    platform_filters = []
     if platform_id is not None:
-        query = query.filter(Title.platforms.any(Platform.id == platform_id))
+        platform_filters.append(Platform.id == platform_id)
+    if platform_name is not None:
+        platform_filters.append(Platform.name == platform_name)
+    if platform_filters:
+        query = query.filter(Title.platforms.any(and_(*platform_filters)))
 
     if genre_id is not None:
         query = query.filter(Title.genres.any(Genre.id == genre_id))
