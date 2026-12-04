@@ -41,3 +41,22 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "healthy"}
+
+
+# --- Cache invalidation: clear cached search/genre results after any successful write ---
+from src.core import cache as _cache
+
+_WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_CATALOG_PREFIXES = ("/movies", "/web-series", "/titles", "/genres", "/platforms")
+
+
+@app.middleware("http")
+async def invalidate_cache_on_write(request: Request, call_next):
+    response = await call_next(request)
+    if (
+        request.method in _WRITE_METHODS
+        and response.status_code < 400
+        and request.url.path.startswith(_CATALOG_PREFIXES)
+    ):
+        _cache.invalidate_prefix("search:", "genre:")
+    return response
