@@ -11,3 +11,4 @@ passlib[bcrypt]
 bcrypt<5.0.0
 pytest
 httpx2
+redis>=5.0,<7.0

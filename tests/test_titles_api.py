@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.core.database import Base, get_db
+from src.core import cache as title_cache
 from src.main import app
 import src.models.title  # noqa: F401
 
@@ -111,6 +112,34 @@ def test_get_one_and_list(client):
     listing = client.get("/titles/")
     assert listing.status_code == 200
     assert len(listing.json()) == 2
+
+
+def test_title_list_cache_is_invalidated_after_create(client, monkeypatch):
+    class MemoryRedis:
+        def __init__(self):
+            self.values = {}
+            self.version = 0
+
+        def get(self, key):
+            if key == title_cache.TITLE_LIST_CACHE_VERSION_KEY:
+                return str(self.version) if self.version else None
+            return self.values.get(key)
+
+        def setex(self, key, _ttl, value):
+            self.values[key] = value
+
+        def incr(self, _key):
+            self.version += 1
+            return self.version
+
+    monkeypatch.setattr(title_cache, "redis_client", MemoryRedis())
+
+    assert client.get("/titles/").json() == []
+    created = client.post("/titles/", json=MOVIE)
+    assert created.status_code == 201
+
+    listing = client.get("/titles/")
+    assert [item["title"] for item in listing.json()] == ["Inception"]
 
 
 def test_patch_changes_only_given_fields(client):

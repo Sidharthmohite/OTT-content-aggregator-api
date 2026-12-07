@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
+from src.core import cache as title_cache
 from src.core.security import get_current_user, require_superuser
 from src.schemas.platform import PlatformCreate, PlatformResponse, PlatformUpdate
 from src.schemas.title import TitleResponse
@@ -61,7 +62,9 @@ def create_platform(
     _user=Depends(get_current_user),
 ):
     try:
-        return platform_service.create_platform(db, platform_data)
+        created = platform_service.create_platform(db, platform_data)
+        title_cache.invalidate_titles_list_cache()
+        return created
     except (platform_service.DuplicatePlatformError, ValueError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -90,6 +93,7 @@ def update_platform(
 
     if platform is None:
         raise HTTPException(status_code=404, detail="Platform not found")
+    title_cache.invalidate_titles_list_cache()
     return platform
 
 
@@ -108,4 +112,5 @@ def delete_platform(
 ):
     if not platform_service.delete_platform(db, platform_id):
         raise HTTPException(status_code=404, detail="Platform not found")
+    title_cache.invalidate_titles_list_cache()
     return {"message": "Platform deleted successfully"}

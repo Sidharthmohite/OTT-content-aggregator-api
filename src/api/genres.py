@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
+from src.core import cache as title_cache
 from src.core.security import get_current_user, require_superuser
 from src.schemas.genre import GenreCreate, GenreResponse, GenreUpdate
 from src.schemas.title import TitleResponse
@@ -72,7 +73,9 @@ def create_genre(
     _user=Depends(get_current_user),
 ):
     try:
-        return genre_service.create_genre(db, genre)
+        created = genre_service.create_genre(db, genre)
+        title_cache.invalidate_titles_list_cache()
+        return created
     except (genre_service.DuplicateGenreError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -104,6 +107,7 @@ def update_genre(
                 detail="Genre not found",
             )
 
+        title_cache.invalidate_titles_list_cache()
         return updated_genre
 
     except (genre_service.DuplicateGenreError, ValueError) as exc:
@@ -132,4 +136,5 @@ def delete_genre(
             detail="Genre not found",
         )
 
+    title_cache.invalidate_titles_list_cache()
     return {"message": "Genre deleted successfully"}

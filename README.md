@@ -30,7 +30,7 @@ A backend REST API that brings movie and web-series information into **one searc
 | PyJWT | Token creation and verification |
 | passlib (bcrypt) | Password hashing |
 | Pytest + HTTPX | Automated API tests |
-| Redis | Caching (planned, Week 3) |
+| Redis | Optional 5-minute cache for title list responses; database reads continue if Redis is unavailable |
 
 ## Folder Structure
 
@@ -145,6 +145,11 @@ To make a user a superuser (run in your SQL client):
 
 All parameters are optional and can be combined. `limit` is 1 to 100.
 
+Title list responses are cached in Redis for five minutes. Filter and pagination
+parameters get separate cache entries. Successful title, genre, platform, and
+title-link changes invalidate the cached catalog. Redis is optional for local
+development: if it is unavailable, requests read directly from the database.
+
 Detailed endpoint notes are in [docs/API_ENDPOINTS.md](docs/API_ENDPOINTS.md).
 
 ## Running Tests
@@ -157,7 +162,7 @@ Detailed endpoint notes are in [docs/API_ENDPOINTS.md](docs/API_ENDPOINTS.md).
 | --- | --- | --- |
 | 1 | Scaffolding, models, schemas, database setup, Alembic | Done |
 | 2 | JWT authentication, registration/login, catalog CRUD, protected routes | Done |
-| 3 | Filtering by genre/year/platform (done early), Redis caching | In progress |
+| 3 | Filtering by genre/year/platform (done early), Redis caching | Implemented; verify with Redis running |
 | 4 | Background sync, expanded Pytest/HTTPX tests | Planned |
 
 ## Team Workflow
