@@ -45,6 +45,11 @@ Example request:
 GET /titles/?q=inception&content_type=movie&limit=10
 ```
 
+The `GET /titles/` response is cached in Redis for five minutes. Each distinct
+filter and pagination combination has its own entry. Successful title, genre,
+platform, and title association changes invalidate the list cache. If Redis is
+unavailable, the endpoint continues by reading from the database.
+
 ### Genre and platform associations
 
 Use the link endpoints to attach genres and platforms to an existing title. These operations return the updated title with HTTP `200`.

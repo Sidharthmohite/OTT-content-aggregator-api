@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
+from src.core import cache as title_cache
 from src.core.security import get_current_user, require_superuser
 from src.schemas.title import TitleCreate, TitleResponse, TitleUpdate
 from src.services import catalog_service
@@ -37,7 +38,19 @@ def read_titles(
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    return catalog_service.get_titles(
+    cache_params = {
+        "q": q, "year": year, "language": language,
+        "content_type": content_type, "platform_id": platform_id,
+        "platform_name": platform_name, "genre_id": genre_id,
+        "skip": skip, "limit": limit,
+    }
+    cache_key = title_cache.make_titles_list_cache_key(cache_params)
+    if cache_key is not None:
+        cached_titles = title_cache.get_cached_titles(cache_key)
+        if cached_titles is not None:
+            return cached_titles
+
+    titles = catalog_service.get_titles(
         db,
         q=q,
         year=year,
@@ -49,6 +62,9 @@ def read_titles(
         skip=skip,
         limit=limit,
     )
+    if cache_key is not None:
+        title_cache.cache_titles(cache_key, titles)
+    return titles
 
 
 @router.get(
@@ -80,7 +96,9 @@ def create_title(
     _user=Depends(get_current_user),
 ):
     try:
-        return catalog_service.create_title(db, title_data)
+        title = catalog_service.create_title(db, title_data)
+        title_cache.invalidate_titles_list_cache()
+        return title
     except catalog_service.DuplicateTitleError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -114,6 +132,7 @@ def update_title(
     if title is None:
         raise HTTPException(status_code=404, detail="Title not found")
 
+    title_cache.invalidate_titles_list_cache()
     return title
 
 
@@ -135,6 +154,7 @@ def delete_title(
     if not deleted:
         raise HTTPException(status_code=404, detail="Title not found")
 
+    title_cache.invalidate_titles_list_cache()
     return {"message": "Title deleted successfully"}
 
 
@@ -155,7 +175,9 @@ def add_platform_to_title(
     _user=Depends(get_current_user),
 ):
     try:
-        return catalog_service.add_platform(db, title_id, platform_id)
+        title = catalog_service.add_platform(db, title_id, platform_id)
+        title_cache.invalidate_titles_list_cache()
+        return title
     except catalog_service.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -176,7 +198,9 @@ def remove_platform_from_title(
     _user=Depends(require_superuser),
 ):
     try:
-        return catalog_service.remove_platform(db, title_id, platform_id)
+        title = catalog_service.remove_platform(db, title_id, platform_id)
+        title_cache.invalidate_titles_list_cache()
+        return title
     except catalog_service.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -198,7 +222,9 @@ def add_genre_to_title(
     _user=Depends(get_current_user),
 ):
     try:
-        return catalog_service.add_genre(db, title_id, genre_id)
+        title = catalog_service.add_genre(db, title_id, genre_id)
+        title_cache.invalidate_titles_list_cache()
+        return title
     except catalog_service.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -219,6 +245,8 @@ def remove_genre_from_title(
     _user=Depends(require_superuser),
 ):
     try:
-        return catalog_service.remove_genre(db, title_id, genre_id)
+        title = catalog_service.remove_genre(db, title_id, genre_id)
+        title_cache.invalidate_titles_list_cache()
+        return title
     except catalog_service.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
