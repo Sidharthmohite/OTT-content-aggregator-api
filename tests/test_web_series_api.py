@@ -18,7 +18,7 @@ class TestWebSeriesAPI(unittest.TestCase):
         self.engine = create_engine(
             "sqlite://",
             connect_args={"check_same_thread": False},
-            poolclass=StaticPool
+            poolclass=StaticPool,
         )
 
         Base.metadata.create_all(bind=self.engine)
@@ -26,7 +26,7 @@ class TestWebSeriesAPI(unittest.TestCase):
         self.TestSessionLocal = sessionmaker(
             autocommit=False,
             autoflush=False,
-            bind=self.engine
+            bind=self.engine,
         )
 
         def override_get_db():
@@ -51,7 +51,7 @@ class TestWebSeriesAPI(unittest.TestCase):
         title="Dark",
         year=2017,
         language="German",
-        seasons=3
+        seasons=3,
     ):
         return self.client.post(
             "/web-series/",
@@ -59,8 +59,8 @@ class TestWebSeriesAPI(unittest.TestCase):
                 "title": title,
                 "release_year": year,
                 "language": language,
-                "number_of_seasons": seasons
-            }
+                "number_of_seasons": seasons,
+            },
         )
 
     def test_create_web_series(self):
@@ -90,8 +90,8 @@ class TestWebSeriesAPI(unittest.TestCase):
             f"/web-series/{series_id}",
             json={
                 "title": "Dark Updated",
-                "number_of_seasons": 4
-            }
+                "number_of_seasons": 4,
+            },
         )
 
         self.assertEqual(response.status_code, 200)
@@ -119,15 +119,15 @@ class TestWebSeriesAPI(unittest.TestCase):
                 "title": "",
                 "release_year": 2017,
                 "language": "German",
-                "number_of_seasons": 3
-            }
+                "number_of_seasons": 3,
+            },
         )
         self.assertEqual(response.status_code, 422)
 
     def test_missing_required_fields(self):
         response = self.client.post(
             "/web-series/",
-            json={"title": "Dark"}
+            json={"title": "Dark"},
         )
         self.assertEqual(response.status_code, 422)
 
@@ -138,8 +138,8 @@ class TestWebSeriesAPI(unittest.TestCase):
                 "title": "Old Series",
                 "release_year": 1800,
                 "language": "English",
-                "number_of_seasons": 2
-            }
+                "number_of_seasons": 2,
+            },
         )
         self.assertEqual(response.status_code, 422)
 
@@ -150,8 +150,8 @@ class TestWebSeriesAPI(unittest.TestCase):
                 "title": "Invalid Series",
                 "release_year": 2020,
                 "language": "English",
-                "number_of_seasons": 0
-            }
+                "number_of_seasons": 0,
+            },
         )
         self.assertEqual(response.status_code, 422)
 
@@ -163,13 +163,12 @@ class TestWebSeriesAPI(unittest.TestCase):
         self.assertEqual(second.status_code, 409)
         self.assertEqual(
             second.json()["detail"],
-            "Web Series already exists"
+            "Web Series already exists",
         )
 
     def test_duplicate_web_series_update(self):
-        first = self.create_web_series("Breaking Bad", 2008)
+        self.create_web_series("Breaking Bad", 2008)
         second = self.create_web_series("Money Heist", 2017)
-
         series_id = second.json()["id"]
 
         response = self.client.patch(
@@ -177,8 +176,8 @@ class TestWebSeriesAPI(unittest.TestCase):
             json={
                 "title": "Breaking Bad",
                 "release_year": 2008,
-                "language": "German"
-            }
+                "language": "German",
+            },
         )
 
         self.assertEqual(response.status_code, 409)
@@ -189,7 +188,6 @@ class TestWebSeriesAPI(unittest.TestCase):
         response = self.create_web_series("DARK", 2017, "GERMAN")
         self.assertEqual(response.status_code, 409)
 
-
     def test_duplicate_check_treats_title_wildcards_as_literal(self):
         original = self.create_web_series("Action", 2026, "English")
         self.assertEqual(original.status_code, 201)
@@ -199,14 +197,14 @@ class TestWebSeriesAPI(unittest.TestCase):
 
         item_id = distinct.json()["id"]
         updated = self.client.patch(
-            f"/web-series/{item_id}", json={"title": "Act_on"}
+            f"/web-series/{item_id}",
+            json={"title": "Act_on"},
         )
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()["title"], "Act_on")
 
         duplicate = self.create_web_series("ACT_ON", 2026, "ENGLISH")
         self.assertEqual(duplicate.status_code, 409)
-
 
     def test_anonymous_reads_are_public(self):
         created = self.create_web_series()
@@ -216,7 +214,8 @@ class TestWebSeriesAPI(unittest.TestCase):
         with TestClient(app) as client:
             self.assertEqual(client.get("/web-series/").status_code, 200)
             self.assertEqual(
-                client.get(f"/web-series/{series_id}").status_code, 200
+                client.get(f"/web-series/{series_id}").status_code,
+                200,
             )
 
     def test_anonymous_writes_return_401(self):
@@ -236,7 +235,10 @@ class TestWebSeriesAPI(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 401)
             self.assertEqual(
-                client.patch(series_url, json={"title": "New Title"}).status_code,
+                client.patch(
+                    series_url,
+                    json={"title": "New Title"},
+                ).status_code,
                 401,
             )
             self.assertEqual(client.delete(series_url).status_code, 401)
@@ -256,7 +258,10 @@ class TestWebSeriesAPI(unittest.TestCase):
             db.commit()
             token = create_access_token({"sub": str(user.id)})
 
-        with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as client:
+        with TestClient(
+            app,
+            headers={"Authorization": f"Bearer {token}"},
+        ) as client:
             created = client.post(
                 "/web-series/",
                 json={
@@ -269,11 +274,31 @@ class TestWebSeriesAPI(unittest.TestCase):
             self.assertEqual(created.status_code, 201)
             series_url = f"/web-series/{created.json()['id']}"
 
-            updated = client.patch(series_url, json={"number_of_seasons": 2})
+            updated = client.patch(
+                series_url,
+                json={"number_of_seasons": 2},
+            )
             self.assertEqual(updated.status_code, 200)
             self.assertEqual(updated.json()["number_of_seasons"], 2)
             self.assertEqual(client.delete(series_url).status_code, 403)
             self.assertEqual(client.get(series_url).status_code, 200)
+
+    def test_list_series_with_unknown_season_count(self):
+        created = self.client.post(
+            "/titles/",
+            json={
+                "title": "Unknown Season Count",
+                "content_type": "web_series",
+                "release_year": 2024,
+                "language": "English",
+            },
+        )
+        self.assertEqual(created.status_code, 201)
+
+        response = self.client.get("/web-series/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 1)
+        self.assertIsNone(response.json()[0]["number_of_seasons"])
 
 
 if __name__ == "__main__":
