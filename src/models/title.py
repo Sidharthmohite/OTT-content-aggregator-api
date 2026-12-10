@@ -7,8 +7,6 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-
-from sqlalchemy import CheckConstraint, Column, DateTime, Integer, String, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 

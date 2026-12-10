@@ -2,6 +2,7 @@
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
+from src.core import cache as title_cache
 from src.core.security import get_current_user, require_superuser
 from src.schemas.web_series import (
     WebSeriesCreate,
@@ -50,6 +51,7 @@ def create_web_series(
             detail="Web Series already exists",
         )
 
+    title_cache.invalidate_titles_list_cache()
     return series
 
 
@@ -77,6 +79,7 @@ def update_web_series(
             detail="Web Series already exists",
         )
 
+    title_cache.invalidate_titles_list_cache()
     return series
 
 
@@ -93,4 +96,5 @@ def delete_web_series(series_id: int, db: Session = Depends(get_db)):
             detail="Web Series not found",
         )
 
+    title_cache.invalidate_titles_list_cache()
     return {"message": "Web Series deleted successfully"}

@@ -20,7 +20,7 @@ try:
         title,
         genre,
         platform,
-        movie,
+        movie,  # legacy tables remain until their data is verified after migration
         web_series,
     )  # noqa: F401
 except ImportError as exc:

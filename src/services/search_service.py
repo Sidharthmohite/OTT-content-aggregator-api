@@ -1,9 +1,7 @@
-﻿from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session
 
 from src.models.genre import Genre
-from src.models.movie import Movie
 from src.models.title import Title
-from src.models.web_series import WebSeries
 
 
 def _like_pattern(text: str) -> str:
@@ -16,20 +14,26 @@ def _like_pattern(text: str) -> str:
     return f"%{escaped}%"
 
 
-def search_movies(db: Session, title: str) -> list[Movie]:
+def search_movies(db: Session, title: str) -> list[Title]:
     return (
-        db.query(Movie)
-        .filter(Movie.title.ilike(_like_pattern(title), escape="\\"))
-        .order_by(Movie.title)
+        db.query(Title)
+        .filter(
+            Title.content_type == "movie",
+            Title.title.ilike(_like_pattern(title), escape="\\"),
+        )
+        .order_by(Title.title)
         .all()
     )
 
 
-def search_web_series(db: Session, title: str) -> list[WebSeries]:
+def search_web_series(db: Session, title: str) -> list[Title]:
     return (
-        db.query(WebSeries)
-        .filter(WebSeries.title.ilike(_like_pattern(title), escape="\\"))
-        .order_by(WebSeries.title)
+        db.query(Title)
+        .filter(
+            Title.content_type == "web_series",
+            Title.title.ilike(_like_pattern(title), escape="\\"),
+        )
+        .order_by(Title.title)
         .all()
     )
 
@@ -61,9 +65,5 @@ def get_genre_content_by_id(db: Session, genre_id: int) -> dict | None:
 
 
 def get_genre_content_by_name(db: Session, name: str) -> dict | None:
-    genre = (
-        db.query(Genre)
-        .filter(Genre.name == name.strip())
-        .first()
-    )
+    genre = db.query(Genre).filter(Genre.name == name.strip()).first()
     return _genre_content(db, genre) if genre else None

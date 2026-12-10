@@ -1,18 +1,23 @@
-﻿from sqlalchemy import func
+"""Compatibility operations for series backed by the shared Title catalog."""
+
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from src.models.web_series import WebSeries
+from src.models.title import Title
 from src.schemas.web_series import WebSeriesCreate, WebSeriesUpdate
+from src.services.catalog_service import DuplicateTitleError, commit_title
+
+
+def _series_query(db: Session):
+    return db.query(Title).filter(Title.content_type == "web_series")
 
 
 def get_web_series_list(db: Session):
-    return db.query(WebSeries).all()
+    return _series_query(db).order_by(Title.id).all()
 
 
 def get_web_series(db: Session, series_id: int):
-    return db.query(WebSeries).filter(
-        WebSeries.id == series_id
-    ).first()
+    return _series_query(db).filter(Title.id == series_id).first()
 
 
 def is_duplicate_web_series(
@@ -20,79 +25,68 @@ def is_duplicate_web_series(
     title: str,
     release_year: int,
     language: str,
-    exclude_id: int = None
+    exclude_id: int | None = None,
 ):
-    query = db.query(WebSeries).filter(
-        func.lower(WebSeries.title) == func.lower(title.strip()),
-        WebSeries.release_year == release_year,
-        func.lower(WebSeries.language) == func.lower(language.strip())
+    query = _series_query(db).filter(
+        func.lower(Title.title) == func.lower(title.strip()),
+        Title.release_year == release_year,
+        func.lower(Title.language) == func.lower(language.strip()),
     )
-
     if exclude_id is not None:
-        query = query.filter(WebSeries.id != exclude_id)
-
+        query = query.filter(Title.id != exclude_id)
     return query.first() is not None
 
 
 def create_web_series(db: Session, series_data: WebSeriesCreate):
+    values = series_data.model_dump()
     if is_duplicate_web_series(
-        db,
-        series_data.title,
-        series_data.release_year,
-        series_data.language
+        db, values["title"], values["release_year"], values["language"]
     ):
         return None
 
-    new_series = WebSeries(**series_data.model_dump())
-
-    db.add(new_series)
-    db.commit()
-    db.refresh(new_series)
-
-    return new_series
+    series = Title(content_type="web_series", **values)
+    db.add(series)
+    try:
+        commit_title(db)
+    except DuplicateTitleError:
+        return None
+    db.refresh(series)
+    return series
 
 
 def update_web_series(
     db: Session,
     series_id: int,
-    series_data: WebSeriesUpdate
+    series_data: WebSeriesUpdate,
 ):
     series = get_web_series(db, series_id)
-
     if series is None:
         return None
 
-    update_data = series_data.model_dump(exclude_unset=True)
-
-    new_title = update_data.get("title", series.title)
-    new_year = update_data.get("release_year", series.release_year)
-    new_language = update_data.get("language", series.language)
-
+    changes = series_data.model_dump(exclude_unset=True)
     if is_duplicate_web_series(
         db,
-        new_title,
-        new_year,
-        new_language,
-        exclude_id=series_id
+        changes.get("title", series.title),
+        changes.get("release_year", series.release_year),
+        changes.get("language", series.language),
+        exclude_id=series_id,
     ):
         return "duplicate"
 
-    for key, value in update_data.items():
-        setattr(series, key, value)
-
-    db.commit()
+    for field, value in changes.items():
+        setattr(series, field, value)
+    try:
+        commit_title(db)
+    except DuplicateTitleError:
+        return "duplicate"
     db.refresh(series)
-
     return series
 
 
 def delete_web_series(db: Session, series_id: int):
     series = get_web_series(db, series_id)
-
     if series is None:
         return False
-
     db.delete(series)
     db.commit()
-
     return True

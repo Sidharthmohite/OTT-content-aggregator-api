@@ -8,9 +8,7 @@ from sqlalchemy.pool import StaticPool
 from src.core.database import Base, get_db
 from src.main import app
 from src.models.genre import Genre
-from src.models.movie import Movie
 from src.models.title import Title
-from src.models.web_series import WebSeries
 
 
 class TestSearchAndGenreAPI(unittest.TestCase):
@@ -49,32 +47,29 @@ class TestSearchAndGenreAPI(unittest.TestCase):
 
     def seed(self):
         with self.TestSessionLocal() as db:
-            db.add_all([
-                Movie(title="Inception", release_year=2010,
-                      language="English", duration_minutes=148),
-                Movie(title="Interstellar", release_year=2014,
-                      language="English", duration_minutes=169),
-                Movie(title="The Matrix", release_year=1999,
-                      language="English", duration_minutes=136),
-                WebSeries(title="Breaking Bad", release_year=2008,
-                          language="English", number_of_seasons=5),
-                WebSeries(title="Dark", release_year=2017,
-                          language="German", number_of_seasons=3),
-            ])
-
             scifi = Genre(name="Sci-Fi", description="Science fiction")
             empty = Genre(name="Western", description="Cowboys")
-            db.add_all([scifi, empty])
-
-            inception = Title(title="Inception", content_type="movie",
-                              release_year=2010, language="English",
-                              duration_minutes=148)
-            dark = Title(title="Dark", content_type="web_series",
-                         release_year=2017, language="German",
-                         number_of_seasons=3)
+            inception = Title(
+                title="Inception", content_type="movie", release_year=2010,
+                language="English", duration_minutes=148,
+            )
+            titles = [
+                inception,
+                Title(title="Interstellar", content_type="movie",
+                      release_year=2014, language="English", duration_minutes=169),
+                Title(title="The Matrix", content_type="movie",
+                      release_year=1999, language="English", duration_minutes=136),
+                Title(title="Breaking Bad", content_type="web_series",
+                      release_year=2008, language="English", number_of_seasons=5),
+            ]
+            dark = Title(
+                title="Dark", content_type="web_series", release_year=2017,
+                language="German", number_of_seasons=3,
+            )
+            titles.append(dark)
             inception.genres.append(scifi)
             dark.genres.append(scifi)
-            db.add_all([inception, dark])
+            db.add_all([scifi, empty, *titles])
             db.commit()
 
             self.scifi_id = scifi.id
