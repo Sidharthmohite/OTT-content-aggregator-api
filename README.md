@@ -4,9 +4,15 @@ A backend REST API that brings movie and web-series information into **one searc
 
 > **Scope note:** Background synchronization only *simulates* fetching data from external OTT platforms. No real OTT integrations or live availability data are used.
 
+The `titles` table is the canonical catalog for movie and web-series APIs. The
+legacy `movies` and `web_series` tables remain as a safety archive during the
+transition. The migration copies their records into `titles` without deleting
+the original rows. Imported records receive shared title IDs, so clients must
+use the IDs returned by the catalog after upgrading.
+
 ## Features
 
-- Movie and web-series catalog (`titles`, plus dedicated `movies` and `web-series` endpoints)
+- One shared `titles` catalog with `/movies` and `/web-series` compatibility endpoints
 - Search by title name, with filters for release year, language, content type, genre and platform
 - Pagination (`skip`, `limit`)
 - Link and unlink titles to genres and OTT platforms

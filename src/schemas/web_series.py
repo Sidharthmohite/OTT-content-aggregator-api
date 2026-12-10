@@ -26,7 +26,7 @@ class WebSeriesResponse(BaseModel):
     description: Optional[str]
     release_year: int
     language: str
-    number_of_seasons: int
+    number_of_seasons: Optional[int]
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
+from src.core import cache as title_cache
 from src.core.security import get_current_user, require_superuser
 from src.schemas.movie import MovieCreate, MovieUpdate, MovieResponse
 from src.services import movie_service
@@ -53,6 +54,7 @@ def create_movie(
             detail="Movie already exists"
         )
 
+    title_cache.invalidate_titles_list_cache()
     return movie
 
 
@@ -83,6 +85,7 @@ def update_movie(
             detail="Movie already exists"
         )
 
+    title_cache.invalidate_titles_list_cache()
     return movie
 
 
@@ -106,4 +109,5 @@ def delete_movie(
             detail="Movie not found"
         )
 
+    title_cache.invalidate_titles_list_cache()
     return {"message": "Movie deleted successfully"}

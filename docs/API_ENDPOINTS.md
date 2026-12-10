@@ -13,6 +13,12 @@ See the [Week 1 verification](WEEK1_FINAL_VERIFICATION.md) and [Week 2 verificat
 
 The titles router in `src/api/titles.py` manages movie and web-series entries in the shared catalog. The application registers the router in `src/main.py`.
 
+The `/movies` and `/web-series` CRUD routes and the title-search routes now use
+the same `titles` table. A migration copies legacy movie and series records into
+that catalog and retains the original tables during this transition. IDs returned
+by those compatibility routes are shared catalog IDs and may differ from IDs
+issued before the migration.
+
 | Method | Endpoint | Access | Success | Errors |
 | --- | --- | --- | --- | --- |
 | GET | `/titles/` | Public | 200, list of titles | 422 invalid query |
