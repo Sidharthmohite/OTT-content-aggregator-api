@@ -165,7 +165,29 @@ def downgrade() -> None:
             )
         }
 
-    for row in connection.execute(sa.select(titles)).mappings():
+    catalog_rows = list(connection.execute(sa.select(titles)).mappings())
+
+    # Check first so downgrade cannot partially copy rows before failing.
+    for row in catalog_rows:
+        content_type = row.content_type
+        identity = _identity(
+            row.title,
+            content_type,
+            row.release_year,
+            row.language,
+        )
+
+        if (
+            content_type == "web_series"
+            and identity not in existing[content_type]
+            and row.number_of_seasons is None
+        ):
+            raise RuntimeError(
+                f"Cannot downgrade title {row.id}: "
+                "web series has no number_of_seasons."
+            )
+
+    for row in catalog_rows:
         content_type = row.content_type
         identity = _identity(
             row.title,
