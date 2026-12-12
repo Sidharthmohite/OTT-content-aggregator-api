@@ -49,6 +49,7 @@ def test_cache_round_trip_and_bad_payload(monkeypatch):
         "language": "English",
         "duration_minutes": 155,
         "number_of_seasons": None,
+        "minimum_age": 0,
         "created_at": "2026-01-01T00:00:00",
         "genres": [],
         "platforms": [],

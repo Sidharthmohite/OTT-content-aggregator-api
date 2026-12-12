@@ -56,6 +56,7 @@ def get_titles(
     limit: int = 20,
     *,
     platform_name: str | None = None,
+    max_age: int | None = None,
 ):
     query = db.query(Title).options(
         selectinload(Title.platforms),
@@ -74,6 +75,9 @@ def get_titles(
 
     if content_type:
         query = query.filter(Title.content_type == content_type)
+
+    if max_age is not None:
+        query = query.filter(Title.minimum_age <= max_age)
 
     platform_filters = []
     if platform_id is not None:

@@ -9,6 +9,22 @@ See the [Week 1 verification](WEEK1_FINAL_VERIFICATION.md) and [Week 2 verificat
 | GET | `/` | 200 | Returns the welcome message |
 | GET | `/health` | 200 | Reports application liveness with `{"status": "healthy"}` |
 
+## Profiles and age-filtered browsing
+
+| Method | Endpoint | Access | Success | Errors |
+| --- | --- | --- | --- | --- |
+| GET | `/profiles/` | Authenticated | 200, current account profiles | 401 |
+| POST | `/profiles/` | Authenticated | 201, create profile (up to 5 per account) | 401, 409, 422 |
+| GET | `/profiles/{profile_id}` | Authenticated owner | 200, profile | 401, 404 |
+| PATCH | `/profiles/{profile_id}` | Authenticated owner | 200, updated profile | 401, 404, 409, 422 |
+| DELETE | `/profiles/{profile_id}` | Authenticated owner | 200, deleted message | 401, 404, 409 |
+| GET | `/profiles/{profile_id}/titles` | Authenticated owner | 200, titles at or below profile age limit | 401, 404 |
+
+Profiles support age limits of 0, 7, 13, 16, or 18. Kids profiles are limited
+to a maximum age limit of 13. Use the profile-scoped title endpoint for
+age-filtered browsing; public catalog endpoints remain general metadata
+endpoints.
+
 ## Movies and Web Series, owner M4
 
 The titles router in `src/api/titles.py` manages movie and web-series entries in the shared catalog. The application registers the router in `src/main.py`.

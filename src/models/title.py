@@ -25,6 +25,7 @@ class Title(Base):
     language = Column(String(100), nullable=False)
     duration_minutes = Column(Integer, nullable=True)
     number_of_seasons = Column(Integer, nullable=True)
+    minimum_age = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -43,6 +44,10 @@ class Title(Base):
     )
 
     __table_args__ = (
+        CheckConstraint(
+            "minimum_age IN (0, 7, 13, 16, 18)",
+            name="ck_titles_minimum_age",
+        ),
         CheckConstraint(
             "content_type IN ('movie', 'web_series')",
             name="check_content_type",
