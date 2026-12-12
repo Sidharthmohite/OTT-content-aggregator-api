@@ -4,6 +4,11 @@ A backend REST API that brings movie and web-series information into **one searc
 
 > **Scope note:** Background synchronization only *simulates* fetching data from external OTT platforms. No real OTT integrations or live availability data are used.
 
+Age limits are catalog metadata values (0, 7, 13, 16, or 18) used for profile
+filtering. They are not official content certifications. Profile-scoped browsing
+is available through `/profiles/{profile_id}/titles`; public catalog endpoints
+remain general metadata endpoints and do not authorize playback.
+
 The `titles` table is the canonical catalog for movie and web-series APIs. The
 legacy `movies` and `web_series` tables remain as a safety archive during the
 transition. The migration copies their records into `titles` without deleting
@@ -14,6 +19,7 @@ use the IDs returned by the catalog after upgrading.
 
 - One shared `titles` catalog with `/movies` and `/web-series` compatibility endpoints
 - Search by title name, with filters for release year, language, content type, genre and platform
+- Account-owned profiles with age limits and profile-filtered title browsing
 - Pagination (`skip`, `limit`)
 - Link and unlink titles to genres and OTT platforms
 - User registration and login with hashed passwords
