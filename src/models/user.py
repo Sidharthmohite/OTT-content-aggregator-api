@@ -6,6 +6,7 @@ from typing import Optional
 
 try:
     from sqlalchemy import Boolean, Column, DateTime, Integer, String, func
+    from sqlalchemy.orm import relationship
     from src.core.database import Base
     HAS_SQLALCHEMY = True
 except ImportError:  # pragma: no cover
@@ -36,6 +37,11 @@ if HAS_SQLALCHEMY and Base is not object:
             server_default=func.now(),
             onupdate=func.now(),
             nullable=False,
+        )
+        profiles = relationship(
+            "Profile",
+            back_populates="user",
+            cascade="all, delete-orphan",
         )
 
         def __repr__(self) -> str:

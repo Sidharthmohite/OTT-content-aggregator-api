@@ -15,6 +15,7 @@ except ImportError:  # pragma: no cover
 
 from src.core.security import get_password_hash, verify_password
 from src.models.user import User
+from src.models.profile import Profile
 from src.schemas.user import UserCreate, UserUpdate
 
 
@@ -163,6 +164,16 @@ class UserService:
         if hasattr(db, "add") and hasattr(db, "commit"):
             try:
                 db.add(db_user)
+                db.flush()
+                db_user.profiles.append(
+                    Profile(
+                        name=(db_user.full_name or db_user.username).strip()[:80]
+                        or "Main profile",
+                        is_kids_profile=False,
+                        max_age=18,
+                        is_default=True,
+                    )
+                )
                 db.commit()
 
                 if hasattr(db, "refresh"):

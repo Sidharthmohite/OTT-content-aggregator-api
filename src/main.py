@@ -8,6 +8,7 @@ from src.api.platforms import router as platforms_router
 from src.api.titles import router as titles_router
 from src.api.movies import router as movies_router
 from src.api.web_series import router as web_series_router
+from src.api.profiles import router as profiles_router
 
 app = FastAPI(
     title="OTT Content Aggregator API",
@@ -31,6 +32,7 @@ app.include_router(genres_router)
 app.include_router(platforms_router)
 app.include_router(movies_router)
 app.include_router(web_series_router)
+app.include_router(profiles_router)
 
 
 @app.get("/")
