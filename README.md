@@ -183,3 +183,7 @@ Detailed endpoint notes are in [docs/API_ENDPOINTS.md](docs/API_ENDPOINTS.md).
 - Make small commits with clear messages; review via pull requests.
 - Pull the latest `main` before starting new work.
 - Never commit passwords, secret keys, database credentials or `.env` files.
+
+## Week 4 verification
+
+See the [Week 4 verification report](docs/WEEK4_VERIFICATION_REPORT.md) for automated tests, live API checks, PostgreSQL, Redis, and the bug fix.
